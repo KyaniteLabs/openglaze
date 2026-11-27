@@ -54,52 +54,95 @@ class ProgressTracker {
     }
 
     async fetch() {
-        try {
-            const res = await fetch('/api/progress');
-            if (!res.ok) return;
-            const data = await res.json();
+        const data = await API.getProgress();
+        if (data) {
             this.renderData(data);
-        } catch (e) {
-            console.error('Progress fetch error:', e);
+        } else {
+            this.renderUnavailable();
         }
     }
 
+    // The fetch can resolve after the user has navigated to another view; never
+    // touch a detached panel (its child nodes are gone from the document).
+    _isAttached() {
+        return Boolean(this.element && this.element.isConnected);
+    }
+
+    _query(selector) {
+        return this.element.querySelector(selector);
+    }
+
+    _setText(selector, value) {
+        const el = this._query(selector);
+        if (el) el.textContent = value;
+    }
+
+    renderUnavailable() {
+        if (!this._isAttached()) return;
+        const barFill = this._query('#pt-bar-fill');
+        if (barFill) barFill.style.width = '0%';
+        this._setText('#pt-bar-text', 'Progress data unavailable');
+        const stageEl = this._query('#pt-stage-list');
+        if (stageEl) stageEl.innerHTML = '<div class="gam-empty">Progress data unavailable</div>';
+    }
+
     renderData(data) {
+        if (!this._isAttached()) return;
+
         const total = data.total_combos || 0;
         const tested = data.tested_combos || 0;
         const pct = total > 0 ? Math.round((tested / total) * 100) : 0;
 
         // Progress bar
-        document.getElementById('pt-bar-fill').style.width = pct + '%';
-        document.getElementById('pt-bar-text').textContent = `${tested} / ${total} tested (${pct}%)`;
+        const barFill = this._query('#pt-bar-fill');
+        if (barFill) barFill.style.width = pct + '%';
+        this._setText('#pt-bar-text', `${tested} / ${total} tested (${pct}%)`);
 
         // Stats
-        document.getElementById('pt-total').textContent = total;
-        document.getElementById('pt-tested').textContent = tested;
-        document.getElementById('pt-research').textContent = data.research_combos || 0;
-        document.getElementById('pt-predictions').textContent = data.prediction_combos || 0;
+        this._setText('#pt-total', total);
+        this._setText('#pt-tested', tested);
+        this._setText('#pt-research', data.research_combos || 0);
+        this._setText('#pt-predictions', data.prediction_combos || 0);
 
-        // Stage breakdown
-        const stageEl = document.getElementById('pt-stage-list');
-        const stages = data.stage_breakdown || {};
+        // Stage breakdown — built as DOM nodes so stage keys stay inert text.
+        const stageEl = this._query('#pt-stage-list');
+        if (!stageEl) return;
+        stageEl.innerHTML = '';
+
         const stageColors = {
             idea: 'var(--amber)',
-            hypothesis: 'var(--coral)',
+            predicting: 'var(--coral)',
+            testing: 'var(--terracotta)',
+            fired: 'var(--terracotta)',
             documented: 'var(--celadon)',
+            hypothesis: 'var(--coral)',
             tested: 'var(--terracotta)',
             proven: 'var(--terracotta)',
             confirmed: 'var(--celadon)',
         };
-        if (Object.keys(stages).length) {
-            stageEl.innerHTML = Object.entries(stages).map(([stage, count]) => `
-                <div class="pt-stage-row">
-                    <span class="pt-stage-dot" style="background: ${escapeHTML(stageColors[stage] || 'var(--border)')}"></span>
-                    <span class="pt-stage-name">${escapeHTML(stage)}</span>
-                    <span class="pt-stage-count">${escapeHTML(count)}</span>
-                </div>
-            `).join('');
-        } else {
+        const stages = Object.entries(data.stage_breakdown || {});
+        if (!stages.length) {
             stageEl.innerHTML = '<div class="gam-empty">No combinations yet</div>';
+            return;
         }
+        stages.forEach(([stage, count]) => {
+            const row = document.createElement('div');
+            row.className = 'pt-stage-row';
+
+            const dot = document.createElement('span');
+            dot.className = 'pt-stage-dot';
+            dot.style.background = stageColors[stage] || 'var(--border)';
+
+            const name = document.createElement('span');
+            name.className = 'pt-stage-name';
+            name.textContent = stage;
+
+            const value = document.createElement('span');
+            value.className = 'pt-stage-count';
+            value.textContent = String(count);
+
+            row.append(dot, name, value);
+            stageEl.appendChild(row);
+        });
     }
 }
