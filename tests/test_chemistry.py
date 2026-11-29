@@ -1,6 +1,11 @@
 """Tests for the chemistry engine — UMF, CTE, compatibility, parser."""
 
-from core.chemistry.umf import calculate_umf
+import json
+
+import pytest
+
+from core.chemistry import data_loader
+from core.chemistry.umf import _get_surface_thresholds, calculate_umf
 from core.chemistry.thermal_expansion import cte_compatibility, clay_body_compatibility
 from core.chemistry.compatibility import CompatibilityAnalyzer
 from core.chemistry.parser import parse_recipe_string
@@ -162,6 +167,65 @@ class TestConeSpecificUMF:
         """Without a cone parameter, analysis should default to cone 10."""
         result = calculate_umf("Custer Feldspar 45, Silica 25, Whiting 18, EPK 12")
         assert result.cone == 10
+
+
+class TestSurfaceThresholds:
+    """The SiO2:Al2O3 surface lines come from the cone table in the data."""
+
+    @pytest.mark.parametrize(
+        "cone, expected",
+        [
+            ("06", (4.0, 3.0)),
+            (0, (4.0, 3.0)),
+            (3, (4.0, 3.0)),
+            (4, (4.5, 3.5)),
+            (5, (4.5, 3.5)),
+            (6, (4.5, 3.5)),
+            (8, (5.0, 4.0)),
+            (10, (5.0, 4.0)),
+            (11, (5.0, 4.0)),
+        ],
+    )
+    def test_thresholds_follow_the_cone_table(self, cone, expected):
+        # low fire: cone 06 to 3; mid-range: 4 to 6; high fire: 8 to 11
+        assert _get_surface_thresholds(cone) == expected
+
+    def test_cone_7_is_high_fire(self):
+        # The data's notes name cones 06-3, 4-6 and 8-11 and skip cone 7.
+        # This is the code's choice, not the data's: cone 7 reads high fire.
+        assert _get_surface_thresholds(7) == (5.0, 4.0)
+
+    def test_satin_below_cone_7_where_cone_10_reads_matte(self):
+        # SiO2:Al2O3 3.92: below the cone-10 satin line (4.0), above the
+        # mid-range (3.5) and low-fire (3.0) ones.
+        recipe = "Custer Feldspar 30, Silica 5, Whiting 25, EPK 40"
+        assert calculate_umf(recipe, cone=10).surface_prediction == "matte"
+        assert calculate_umf(recipe, cone=6).surface_prediction == "satin"
+        assert calculate_umf(recipe, cone="04").surface_prediction == "satin"
+
+    def test_glossy_at_cone_6_where_cone_10_reads_satin(self):
+        # SiO2:Al2O3 4.77: above the cone-6 glossy line (4.5), below the
+        # cone-10 one (5.0).
+        recipe = "Custer Feldspar 50, Silica 5, Whiting 15, EPK 30"
+        assert calculate_umf(recipe, cone=10).surface_prediction == "satin"
+        assert calculate_umf(recipe, cone=6).surface_prediction == "glossy"
+
+    def test_flat_block_is_the_fallback_without_a_cone_table(
+        self, tmp_path, monkeypatch
+    ):
+        # A data file with only the flat block: every cone gets the same pair,
+        # read from the file rather than the built-in Stull defaults.
+        (tmp_path / "oxides.json").write_text("{}")
+        (tmp_path / "surface-prediction.json").write_text(
+            json.dumps({"sio2_al2o3_thresholds": {"glossy": 6, "satin": 2, "matte": 0}})
+        )
+        monkeypatch.setattr(data_loader, "_find_data_dir", lambda: tmp_path)
+        for cone in ("06", 4, 10):
+            assert _get_surface_thresholds(cone) == (6, 2)
+
+    def test_stull_defaults_without_any_data(self, monkeypatch):
+        monkeypatch.setattr(data_loader, "_find_data_dir", lambda: None)
+        assert _get_surface_thresholds(4) == (5, 4)
 
 
 class TestThermalExpansion:

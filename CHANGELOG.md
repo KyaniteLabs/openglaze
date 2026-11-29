@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Predicted surface now follows the firing cone. The data loader dropped the
+  cone table in `surface-prediction.json`, so every glaze was read against
+  the cone-10 SiO2:Al2O3 lines (glossy from 5, satin from 4). Cone 3 and
+  lower now use 4.0/3.0 and cone 4 to 6 use 4.5/3.5; cone 7 and up keep
+  5.0/4.0. A low- or mid-fire glaze between the old and the new line reads
+  one step glossier than before (a cone 6 glaze at SiO2:Al2O3 4.77 was
+  satin, and is glossy now). The Stull lines are still the fallback when the
+  data file has no cone table.
 - Main-screen contrast now meets WCAG AA: the logo mark and active stage pill
   use a new `--terracotta-dark` accent token (5.15:1 as text on cream, 5.50:1
   under its white pill text), and sidebar section labels use the existing
