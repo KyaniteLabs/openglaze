@@ -80,16 +80,40 @@ def _cli_surface(cone: str) -> str:
     return json.loads(run.stdout)["surface_prediction"]
 
 
-def _create_glaze(client, name, recipe):
+def _create_glaze(client, name, recipe, **fields):
     resp = client.post(
         "/api/glazes",
         data=json.dumps(
-            {"name": name, "family": "Test", "hex": "#000000", "recipe": recipe}
+            {
+                "name": name,
+                "family": "Test",
+                "hex": "#000000",
+                "recipe": recipe,
+                **fields,
+            }
         ),
         content_type="application/json",
     )
     assert resp.status_code == 201, resp.data
     return json.loads(resp.data)["id"]
+
+
+def test_glaze_record_carries_its_cone_to_the_browser(client):
+    # Measured on master 0bb1d8c7: a glaze posted with cone "04" was stored and
+    # returned without any cone, so the combination panel could never send one
+    # and judged every glaze by the flat thresholds.
+    glaze_id = _create_glaze(client, "Cone Carrier 04", BASE_RECIPE, cone="04")
+
+    assert client.get(f"/api/glazes/{glaze_id}").get_json()["cone"] == "04"
+    listed = {g["id"]: g for g in client.get("/api/glazes").get_json()}
+    assert listed[glaze_id]["cone"] == "04"
+
+
+def test_glaze_record_without_a_cone_has_nothing_to_send(client):
+    glaze_id = _create_glaze(client, "Cone Carrier none", BASE_RECIPE)
+
+    record = client.get(f"/api/glazes/{glaze_id}").get_json()
+    assert not (record.get("cone") or "").strip()
 
 
 @pytest.mark.parametrize("cone", CONES)

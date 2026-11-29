@@ -330,19 +330,22 @@ class ComboDetailPanel {
         const section = this.element.querySelector('#combo-umf-section');
         if (!section) return;
 
-        const glazeNames = [];
-        if (this.baseGlaze) glazeNames.push(this.baseGlaze.name);
-        if (this.topGlaze) glazeNames.push(this.topGlaze.name);
+        const glazes = [this.baseGlaze, this.topGlaze].filter(Boolean);
 
-        if (glazeNames.length === 0) {
+        if (glazes.length === 0) {
             section.querySelector('.combo-umf-loading').textContent = 'No glaze data available for analysis.';
             return;
         }
 
         const results = {};
-        const promises = glazeNames.map(async (name) => {
+        const promises = glazes.map(async (glaze) => {
+            const name = glaze.name;
             try {
-                const resp = await fetch(`/api/glazes/${encodeURIComponent(name)}/umf`);
+                // The surface verdict follows the firing cone; a glaze without one
+                // is judged by the flat thresholds, so it sends no cone.
+                const cone = glaze && glaze.cone ? String(glaze.cone).trim() : '';
+                const query = cone ? `?cone=${encodeURIComponent(cone)}` : '';
+                const resp = await fetch(`/api/glazes/${encodeURIComponent(name)}/umf${query}`);
                 if (resp.ok) {
                     results[name] = await resp.json();
                 } else {
