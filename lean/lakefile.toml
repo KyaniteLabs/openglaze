@@ -1,0 +1,6 @@
+name = "OpenGlaze"
+version = "0.1.0"
+defaultTargets = ["OpenGlaze"]
+
+[[lean_lib]]
+name = "OpenGlaze"
