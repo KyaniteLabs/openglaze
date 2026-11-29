@@ -48,7 +48,7 @@ class PhotoGallery {
             const info = document.createElement('div');
             info.className = 'photo-gallery-info';
             info.innerHTML = `
-                <div class="photo-gallery-combo">${photo.top_glaze} over ${photo.base_glaze}</div>
+                <div class="photo-gallery-combo">${escapeHTML(photo.top_glaze)} over ${escapeHTML(photo.base_glaze)}</div>
                 ${photo.rating ? `<div class="photo-gallery-rating">${'★'.repeat(photo.rating)}${'☆'.repeat(5 - photo.rating)}</div>` : ''}
             `;
 
@@ -71,8 +71,8 @@ class PhotoGallery {
         this.lightbox.className = 'lightbox';
         this.lightbox.innerHTML = `
             <button class="lightbox-close">&times;</button>
-            <img src="/${photo.photo}" alt="${photo.top_glaze} over ${photo.base_glaze}">
-            <div class="lightbox-caption">${photo.top_glaze} over ${photo.base_glaze}${photo.rating ? ' — ' + '★'.repeat(photo.rating) : ''}</div>
+            <img src="/${escapeHTML(photo.photo)}" alt="${escapeHTML(photo.top_glaze)} over ${escapeHTML(photo.base_glaze)}">
+            <div class="lightbox-caption">${escapeHTML(photo.top_glaze)} over ${escapeHTML(photo.base_glaze)}${photo.rating ? ' — ' + '★'.repeat(photo.rating) : ''}</div>
         `;
 
         this.lightbox.querySelector('.lightbox-close').addEventListener('click', () => this._closeLightbox());

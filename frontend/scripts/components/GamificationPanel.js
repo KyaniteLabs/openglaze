@@ -73,15 +73,15 @@ class GamificationPanel {
         const streak = s.current_streak || 0;
         statsEl.innerHTML = `
             <div class="gam-stat">
-                <span class="gam-stat-value gam-points">${s.points || 0}</span>
+                <span class="gam-stat-value gam-points">${escapeHTML(s.points || 0)}</span>
                 <span class="gam-stat-label">Points</span>
             </div>
             <div class="gam-stat ${streak >= 3 ? 'gam-streak-fire' : ''}">
-                <span class="gam-stat-value">${streak}${streak >= 3 ? ' 🔥' : ''}</span>
+                <span class="gam-stat-value">${escapeHTML(streak)}${streak >= 3 ? ' 🔥' : ''}</span>
                 <span class="gam-stat-label">Day Streak</span>
             </div>
             <div class="gam-stat">
-                <span class="gam-stat-value">${s.level || 1}</span>
+                <span class="gam-stat-value">${escapeHTML(s.level || 1)}</span>
                 <span class="gam-stat-label">Level</span>
             </div>
         `;
@@ -93,11 +93,10 @@ class GamificationPanel {
             grid.innerHTML = '<div class="gam-empty">No badges earned yet</div>';
             return;
         }
-        const _s = typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize : (x => x);
-        grid.innerHTML = _s(this.badges.map(b => `
-            <div class="gam-badge" title="${b.description || b.name}">
-                <span class="gam-badge-icon">${b.icon || '⭐'}</span>
-                <span class="gam-badge-name">${b.name}</span>
+        grid.innerHTML = safeHTML(this.badges.map(b => `
+            <div class="gam-badge" title="${escapeHTML(b.description || b.name)}">
+                <span class="gam-badge-icon">${escapeHTML(b.icon || '⭐')}</span>
+                <span class="gam-badge-name">${escapeHTML(b.name)}</span>
             </div>
         `).join(''));
     }

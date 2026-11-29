@@ -21,10 +21,36 @@ let topAutocomplete = null;
 let studioPanel = null;
 let glazeTips = null;
 
-// Sanitize HTML to prevent XSS — uses DOMPurify if available
-function safeHTML(str) {
+// Escape a value for insertion into HTML as text or inside a quoted attribute
+// (title="…", alt="…", value="…"). Names of glazes and combinations are typed
+// by users, so every template that puts one into innerHTML wraps it in this.
+function escapeHTML(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+}
+
+// A swatch is a colour, nothing else: anything that is not a plain hex colour
+// falls back to the placeholder, so a stored value cannot carry extra
+// declarations into a style attribute.
+function safeColor(value, fallback = '#ccc') {
+    const hex = String(value ?? '');
+    return /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : fallback;
+}
+
+// Sanitize HTML to prevent XSS — uses DOMPurify if available, else returns the
+// string as text. The allow-list covers the app's own templates (glaze grid,
+// studio panel, badges, prediction select); `rich` switches to DOMPurify's own
+// defaults for markdown-rendered assistant text.
+function safeHTML(str, rich = false) {
     if (typeof DOMPurify !== 'undefined') {
-        return DOMPurify.sanitize(str, { ALLOWED_TAGS: ['b', 'i', 'em', 'strong', 'span', 'br', 'p', 'h3', 'h4', 'pre', 'code', 'a', 'div', 'ul', 'ol', 'li'], ALLOWED_ATTR: ['class', 'style', 'href', 'title'] });
+        if (rich) {
+            return DOMPurify.sanitize(str);
+        }
+        return DOMPurify.sanitize(str, {
+            ALLOWED_TAGS: ['b', 'i', 'em', 'strong', 'span', 'br', 'p', 'h3', 'h4', 'h5', 'pre', 'code', 'a', 'div', 'ul', 'ol', 'li', 'button', 'option'],
+            ALLOWED_ATTR: ['class', 'style', 'href', 'title', 'id', 'value']
+        });
     }
     const el = document.createElement('div');
     el.textContent = str;
@@ -230,8 +256,8 @@ function renderGlazesView() {
             section.className = 'glaze-family-section'
             section.innerHTML = safeHTML(`
                 <div class="glaze-family-header">
-                    <h3 class="glaze-family-title">${family}</h3>
-                    <span class="glaze-family-count">${glazes.length} glazes</span>
+                    <h3 class="glaze-family-title">${escapeHTML(family)}</h3>
+                    <span class="glaze-family-count">${escapeHTML(glazes.length)} glazes</span>
                 </div>
                 <div class="glaze-family-grid"></div>
             `)
@@ -242,44 +268,44 @@ function renderGlazesView() {
                 card.className = 'glaze-detail-card card'
                 card.innerHTML = safeHTML(`
                     <div class="glaze-detail-header">
-                        <div class="glaze-detail-swatch" style="background-color: ${glaze.hex || '#ccc'}"></div>
+                        <div class="glaze-detail-swatch" style="background-color: ${escapeHTML(safeColor(glaze.hex))}"></div>
                         <div class="glaze-detail-info">
-                            <h4 class="glaze-detail-title">${glaze.name}</h4>
-                            ${glaze.code ? `<span class="glaze-detail-code">${glaze.code}</span>` : ''}
-                            ${glaze.family ? `<span class="glaze-detail-family">${glaze.family}</span>` : ''}
+                            <h4 class="glaze-detail-title">${escapeHTML(glaze.name)}</h4>
+                            ${glaze.code ? `<span class="glaze-detail-code">${escapeHTML(glaze.code)}</span>` : ''}
+                            ${glaze.family ? `<span class="glaze-detail-family">${escapeHTML(glaze.family)}</span>` : ''}
                         </div>
                     </div>
                     ${glaze.chemistry ? `
                         <div class="glaze-detail-section">
                             <h4>Chemistry</h4>
-                            <p>${glaze.chemistry}</p>
+                            <p>${escapeHTML(glaze.chemistry)}</p>
                         </div>
                     ` : ''}
                     ${glaze.behavior ? `
                         <div class="glaze-detail-section">
                             <h4>Behavior</h4>
-                            <p>${glaze.behavior}</p>
+                            <p>${escapeHTML(glaze.behavior)}</p>
                         </div>
                     ` : ''}
                     ${glaze.layering ? `
                         <div class="glaze-detail-section">
                             <h4>Layering</h4>
-                            <p>${glaze.layering}</p>
+                            <p>${escapeHTML(glaze.layering)}</p>
                         </div>
                     ` : ''}
                     ${glaze.recipe ? `
                         <div class="glaze-detail-section">
                             <h4>Recipe</h4>
-                            <pre class="glaze-detail-recipe">${glaze.recipe}</pre>
+                            <pre class="glaze-detail-recipe">${escapeHTML(glaze.recipe)}</pre>
                         </div>
                     ` : ''}
                     ${glaze.warning ? `
                         <div class="glaze-detail-warning">
-                            ⚠ ${glaze.warning}
+                            ⚠ ${escapeHTML(glaze.warning)}
                         </div>
                     ` : ''}
                     ${glaze.source ? `
-                        <p class="glaze-detail-source">Source: ${glaze.source}</p>
+                        <p class="glaze-detail-source">Source: ${escapeHTML(glaze.source)}</p>
                     ` : ''}
                 `)
                 grid.appendChild(card)

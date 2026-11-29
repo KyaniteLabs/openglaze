@@ -21,7 +21,7 @@ class FiringLogForm {
             <div class="modal-backdrop"></div>
             <div class="modal-content firing-log-modal">
                 <div class="modal-header">
-                    <h2>Firing Log: ${this.combo.top} over ${this.combo.base}</h2>
+                    <h2>Firing Log: ${escapeHTML(this.combo.top)} over ${escapeHTML(this.combo.base)}</h2>
                     <button class="modal-close" id="firing-close-btn">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -106,7 +106,7 @@ class FiringLogForm {
                         <div class="form-group">
                             <label>Rating</label>
                             <div class="star-rating" id="firing-rating">
-                                ${[1,2,3,4,5].map(i => `<button class="star" data-value="${i}">&#9733;</button>`).join('')}
+                                ${[1,2,3,4,5].map(i => `<button class="star" data-value="${escapeHTML(i)}">&#9733;</button>`).join('')}
                             </div>
                         </div>
                         <div class="form-group">

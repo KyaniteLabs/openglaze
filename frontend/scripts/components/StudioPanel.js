@@ -33,7 +33,7 @@ class StudioPanel {
                 <div class="form-group">
                     <input type="text" id="studio-display-name"
                            placeholder="Your name"
-                           value="${this.displayName}"
+                           value="${escapeHTML(this.displayName)}"
                            maxlength="50"
                            class="form-input">
                 </div>
@@ -78,7 +78,7 @@ class StudioPanel {
         this.element.innerHTML = `
             <div class="studio-header">
                 <h3>Studio</h3>
-                <span class="studio-user-name">${this.displayName}</span>
+                <span class="studio-user-name">${escapeHTML(this.displayName)}</span>
             </div>
             <div id="studio-content"></div>
         `;
@@ -138,22 +138,22 @@ class StudioPanel {
         const studio = studios[0];
         const members = studio.members || [];
 
-        container.innerHTML = (typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize : (s => s))(`
+        container.innerHTML = safeHTML(`
             <div class="studio-detail card">
                 <div class="studio-detail-header">
-                    <h4>${studio.name}</h4>
+                    <h4>${escapeHTML(studio.name)}</h4>
                     <div class="studio-invite">
-                        <span class="invite-code" id="invite-code-display">${studio.invite_code}</span>
+                        <span class="invite-code" id="invite-code-display">${escapeHTML(studio.invite_code)}</span>
                         <button class="btn btn-small btn-secondary" id="copy-invite-btn">Copy</button>
                     </div>
                 </div>
                 <div class="studio-members">
-                    <h5>Members (${members.length})</h5>
+                    <h5>Members (${escapeHTML(members.length)})</h5>
                     <ul class="member-list">
                         ${members.map(m => `
                             <li>
-                                <span class="member-name">${m.display_name}</span>
-                                <span class="member-role">${m.role}</span>
+                                <span class="member-name">${escapeHTML(m.display_name)}</span>
+                                <span class="member-role">${escapeHTML(m.role)}</span>
                             </li>
                         `).join('')}
                     </ul>
