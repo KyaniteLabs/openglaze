@@ -96,17 +96,19 @@ def load_chemistry_rules() -> Optional[List[Dict]]:
     return None
 
 
-def load_surface_thresholds() -> Optional[Dict[str, float]]:
+def load_surface_thresholds() -> Optional[Dict[str, Any]]:
     """Load surface prediction thresholds from surface-prediction.json.
 
-    Returns dict of threshold_name -> value or None if unavailable.
+    Returns the whole document, which holds the flat sio2_al2o3_thresholds
+    block and the per-cone cone_thresholds table, or None if unavailable.
+    Callers pick the cone range and fall back to the flat block.
     """
     data_dir = _find_data_dir()
     if data_dir is None:
         return None
     data = _load_json(data_dir / "surface-prediction.json")
     if data and "sio2_al2o3_thresholds" in data:
-        return data["sio2_al2o3_thresholds"]
+        return data
     return None
 
 
