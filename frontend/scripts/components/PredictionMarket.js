@@ -66,9 +66,8 @@ class PredictionMarket {
                 select.innerHTML = '<option value="">No hypothesis combos available</option>';
                 return;
             }
-            const sanitize = typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize : (s => s);
-            select.innerHTML = '<option value="">Select a combination...</option>' +
-                this.combos.map(c => `<option value="${parseInt(c.id)}">${sanitize(c.base)} over ${sanitize(c.top)}</option>`).join('');
+            select.innerHTML = safeHTML('<option value="">Select a combination...</option>' +
+                this.combos.map(c => `<option value="${parseInt(c.id)}">${escapeHTML(c.base)} over ${escapeHTML(c.top)}</option>`).join(''));
         } catch (e) {
             console.error('Load combos error:', e);
         }
@@ -103,7 +102,7 @@ class PredictionMarket {
                 resultEl.className = 'pred-result pred-success';
                 resultEl.innerHTML = `
                     Prediction submitted!<br>
-                    <strong>AI predicts:</strong> ${data.ai_prediction || 'N/A'} (${data.ai_confidence || 0}%)
+                    <strong>AI predicts:</strong> ${escapeHTML(data.ai_prediction || 'N/A')} (${escapeHTML(data.ai_confidence || 0)}%)
                 `;
                 this.loadLeaderboard();
             } else {
@@ -146,17 +145,17 @@ class PredictionMarket {
                 <tbody>
                     <tr class="pred-lb-you">
                         <td><strong>You</strong></td>
-                        <td>${user.correct}</td>
-                        <td>${user.total}</td>
-                        <td>${user.accuracy}%</td>
-                        <td>${user.points}</td>
+                        <td>${escapeHTML(user.correct)}</td>
+                        <td>${escapeHTML(user.total)}</td>
+                        <td>${escapeHTML(user.accuracy)}%</td>
+                        <td>${escapeHTML(user.points)}</td>
                     </tr>
                     <tr class="pred-lb-ai">
                         <td><strong>AI (Kama)</strong></td>
-                        <td>${ai.correct}</td>
-                        <td>${ai.total}</td>
-                        <td>${ai.accuracy}%</td>
-                        <td>${ai.points}</td>
+                        <td>${escapeHTML(ai.correct)}</td>
+                        <td>${escapeHTML(ai.total)}</td>
+                        <td>${escapeHTML(ai.accuracy)}%</td>
+                        <td>${escapeHTML(ai.points)}</td>
                     </tr>
                 </tbody>
             </table>

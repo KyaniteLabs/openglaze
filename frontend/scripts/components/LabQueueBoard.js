@@ -1,5 +1,8 @@
 /**
  * LabQueueBoard - Open board grid of testable combos with claim/release
+ *
+ * Names on a card are typed by other studio members, so every stored value is
+ * put into the markup through escapeHTML() (app.js).
  */
 class LabQueueBoard {
     constructor(container, studioId) {
@@ -46,29 +49,29 @@ class LabQueueBoard {
 
             card.innerHTML = `
                 <div class="lab-queue-swatches">
-                    <div class="combo-swatch-base" style="background-color: var(--color-${this._familyColor(combo.base)})"></div>
-                    <div class="combo-swatch-top" style="background-color: var(--color-${this._familyColor(combo.top)})"></div>
+                    <div class="combo-swatch-base" style="background-color: var(--color-${escapeHTML(this._familyColor(combo.base))})"></div>
+                    <div class="combo-swatch-top" style="background-color: var(--color-${escapeHTML(this._familyColor(combo.top))})"></div>
                 </div>
                 <div class="lab-queue-info">
-                    <h4>${combo.top} over ${combo.base}</h4>
+                    <h4>${escapeHTML(combo.top)} over ${escapeHTML(combo.base)}</h4>
                     <div class="lab-queue-badges">
-                        <span class="badge badge-${combo.prediction_grade || 'unknown'}">${combo.prediction_grade || 'unknown'}</span>
-                        ${combo.risk ? `<span class="badge badge-risk-${combo.risk}">${combo.risk} risk</span>` : ''}
+                        <span class="badge badge-${escapeHTML(combo.prediction_grade || 'unknown')}">${escapeHTML(combo.prediction_grade || 'unknown')}</span>
+                        ${combo.risk ? `<span class="badge badge-risk-${escapeHTML(combo.risk)}">${escapeHTML(combo.risk)} risk</span>` : ''}
                     </div>
                     ${isClaimed ? `
                         <div class="lab-claim-status">
-                            ${isMine ? 'Claimed by you' : `Claimed by ${claim.claimed_by_name || 'someone'}`}
-                            ${claim.claimed_at ? ` — ${this._timeAgo(claim.claimed_at)}` : ''}
+                            ${isMine ? 'Claimed by you' : `Claimed by ${escapeHTML(claim.claimed_by_name || 'someone')}`}
+                            ${claim.claimed_at ? ` — ${escapeHTML(this._timeAgo(claim.claimed_at))}` : ''}
                         </div>
                         ${isMine ? `
                             <div class="lab-queue-actions">
-                                <button class="btn btn-primary btn-small lab-complete-btn" data-id="${combo.id}">Complete Test</button>
-                                <button class="btn btn-secondary btn-small lab-release-btn" data-id="${combo.id}">Release</button>
+                                <button class="btn btn-primary btn-small lab-complete-btn" data-id="${escapeHTML(combo.id)}">Complete Test</button>
+                                <button class="btn btn-secondary btn-small lab-release-btn" data-id="${escapeHTML(combo.id)}">Release</button>
                             </div>
                         ` : ''}
                     ` : `
                         <div class="lab-queue-actions">
-                            <button class="btn btn-primary btn-small lab-claim-btn" data-id="${combo.id}">Claim</button>
+                            <button class="btn btn-primary btn-small lab-claim-btn" data-id="${escapeHTML(combo.id)}">Claim</button>
                         </div>
                     `}
                 </div>

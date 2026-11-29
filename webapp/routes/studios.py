@@ -35,6 +35,14 @@ def _get_studio_user():
     return None, None
 
 
+def _is_member(studio_id: str) -> bool:
+    """True when the caller is logged in and belongs to the studio."""
+    user_id, _ = _get_studio_user()
+    if not user_id:
+        return False
+    return g.studio_manager.is_member(studio_id, user_id)
+
+
 @bp.route("/api/studios", methods=["POST"])
 @rate_limit(requests_per_minute=10)
 def create_studio():
@@ -146,8 +154,11 @@ def delete_studio(studio_id):
 
 @bp.route("/api/studios/<studio_id>/lab-queue")
 def get_lab_queue(studio_id):
-    """Get testable combos with claim status."""
+    """Get testable combos with claim status. Members only."""
     if not _studios_available():
+        return jsonify([])
+
+    if not _is_member(studio_id):
         return jsonify([])
 
     queue = g.studio_manager.get_lab_queue(studio_id)
@@ -156,13 +167,15 @@ def get_lab_queue(studio_id):
 
 @bp.route("/api/studios/<studio_id>/lab-queue/<int:combo_id>/claim", methods=["POST"])
 def claim_combo(studio_id, combo_id):
-    """Claim a combo for testing."""
+    """Claim a combo for testing. Members only."""
     if not _studios_available():
         return jsonify({"error": "Not available"}), 503
 
     user_id, display_name = _get_studio_user()
     if not user_id:
         return jsonify({"error": "Authentication required"}), 401
+    if not g.studio_manager.is_member(studio_id, user_id):
+        return jsonify({"error": "Not a member of this studio"}), 403
 
     assignment = g.studio_manager.claim_combo(
         studio_id, combo_id, user_id, display_name
@@ -175,9 +188,15 @@ def claim_combo(studio_id, combo_id):
 
 @bp.route("/api/studios/<studio_id>/lab-queue/<int:combo_id>/release", methods=["POST"])
 def release_combo(studio_id, combo_id):
-    """Release a claimed combo."""
+    """Release a claimed combo. Members only."""
     if not _studios_available():
         return jsonify({"error": "Not available"}), 503
+
+    user_id, _ = _get_studio_user()
+    if not user_id:
+        return jsonify({"error": "Authentication required"}), 401
+    if not g.studio_manager.is_member(studio_id, user_id):
+        return jsonify({"error": "Not a member of this studio"}), 403
 
     if g.studio_manager.release_combo(studio_id, combo_id):
         return jsonify({"success": True})
@@ -186,15 +205,14 @@ def release_combo(studio_id, combo_id):
 
 @bp.route("/api/studios/<studio_id>/my-claims")
 def get_my_claims(studio_id):
-    """Get combos claimed by current user."""
+    """Get combos claimed by current user. Members only."""
     if not _studios_available():
         return jsonify([])
 
-    user_id, _ = _get_studio_user()
-    if not user_id:
+    if not _is_member(studio_id):
         return jsonify([])
 
-    claims = g.studio_manager.get_my_claims(studio_id, user_id)
+    claims = g.studio_manager.get_my_claims(studio_id, _get_studio_user()[0])
     return jsonify([c.to_dict() for c in claims])
 
 

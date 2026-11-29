@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Glaze and combination names are now inserted as text, never parsed as
+  markup. A name such as `Lab <img src=x onerror=…>`, typed by anyone who can
+  add a glaze or a combination, used to run script in the browser of everyone
+  who opened the combination panel or the Studio lab-queue board (and, by the
+  same pattern, the glaze grid, the glaze search list, the photo gallery and
+  the firing-log heading). One helper, `escapeHTML()`, now wraps every stored
+  value in those templates, attributes (`title=`, `alt=`, `value=`) included.
+- `safeHTML()` is the only sanitizer entry point. Five components used to
+  fall back to the raw string when the DOMPurify script did not load; they
+  now go through `safeHTML()`, which falls back to text.
+- The DOMPurify script tag is pinned to 3.5.0 and carries a sha384 integrity
+  hash, so a different build served from the CDN is refused rather than run.
+- The lab-queue, claim, release and my-claims routes answer members of the
+  studio only (anonymous callers get 401, other users 403; the queue itself
+  returns an empty list to them).
+- Swatch colours accept a plain hex value only.
+- This corrects the 1.1.0 note "DOMPurify XSS sanitization on all user
+  content rendering": the components above did not render through DOMPurify.
+  `tests/test_frontend_markup_escape.py` guards the source on every pull
+  request; `tests/test_names_as_text_browser.py` proves the behaviour in a
+  real browser where Playwright is installed, and
+  `tests/test_lab_queue_access.py` guards the route.
+
 ### Fixed
 - Predicted surface now follows the firing cone. The data loader dropped the
   cone table in `surface-prediction.json`, so every glaze was read against
@@ -108,7 +132,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Duplicate and unused imports removed
 - CONTRIBUTING.md port number corrected (8767 → 8768)
 - Security headers (CSP, HSTS, X-Frame-Options) enforced
-- DOMPurify XSS sanitization on all user content rendering
+- DOMPurify XSS sanitization on the views that rendered through it (the glaze
+  grid and the Kama chat). This did not cover the combination panel, the Studio
+  board or the photo gallery; see Security under Unreleased (2026-11-29)
 - SQLite WAL mode enabled for concurrent read/write safety
 
 ### Removed
