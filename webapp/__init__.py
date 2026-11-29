@@ -15,7 +15,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Single source of truth for the version reported by /health.
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
 from webapp.app_factory import create_app  # noqa: E402
 from webapp.compat import (  # noqa: E402

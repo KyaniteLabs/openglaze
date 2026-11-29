@@ -183,7 +183,7 @@ def handle_message(message: dict[str, Any]) -> dict[str, Any] | None:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "openglaze", "version": "0.1.0"},
+                "serverInfo": {"name": "openglaze", "version": "1.2.0"},
             },
         )
     if method == "tools/list":
