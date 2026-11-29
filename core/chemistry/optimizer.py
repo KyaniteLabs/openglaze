@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from .parser import parse_recipe_string
-from .umf import calculate_umf, UMFResult
+from .umf import _cone_threshold_number, calculate_umf, UMFResult
 from .materials import get_material
 
 
@@ -477,7 +477,8 @@ class RecipeOptimizer:
     def _surface_evaluator(target: str, original_umf: UMFResult):
         """Scoring for matte/glossy surface targets (cone-aware thresholds)."""
         sio2_al2o3 = original_umf.ratios.get("sio2_al2o3", 5.0)
-        cone = original_umf.cone or 10
+        # The cone may be spelled as text; compare its number, read once.
+        cone = _cone_threshold_number(original_umf.cone)
         if target == "more_matte":
             if cone <= 3:
                 boundary = 3.0

@@ -176,7 +176,7 @@ class TestSurfaceThresholds:
         "cone, expected",
         [
             ("06", (4.0, 3.0)),
-            (0, (4.0, 3.0)),
+            ("0", (5.0, 4.0)),  # not a cone (cone 0 does not exist): reads as cone 10
             (3, (4.0, 3.0)),
             (4, (4.5, 3.5)),
             (5, (4.5, 3.5)),

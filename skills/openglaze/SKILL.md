@@ -19,8 +19,9 @@ Use this skill when a task involves ceramic glaze recipes, UMF analysis, CTE ris
 1. Normalize the recipe string before analysis. Include material names and percentages.
 2. Use `umf` or the `analyze_glaze_recipe` MCP tool before making chemistry claims.
 3. Check `limit_warnings`, `missing_materials`, `thermal_expansion`, and `surface_confidence`.
-4. Use batch scaling only after the recipe parses successfully.
-5. Treat substitutions as test-tile candidates, not one-shot replacements.
+4. Read `limits_source` and `cone_note` before quoting limits: a cone without its own row (4, 06, 12) is judged against a stand-in row, named there.
+5. Use batch scaling only after the recipe parses successfully.
+6. Treat substitutions as test-tile candidates, not one-shot replacements.
 
 ## CLI Examples
 
@@ -30,6 +31,8 @@ python -m openglaze_cli umf --recipe "Custer Feldspar 45, Silica 25, Whiting 18,
 python -m openglaze_cli batch --recipe "Custer Feldspar 45, Silica 25, Whiting 18, EPK 12" --size 500
 python -m openglaze_cli substitutions --recipe "Custer Feldspar 50, Unobtainium 25, Silica 25"
 ```
+
+Spell low-fire cones with the leading zero (`--cone 04`); `--cone 4` is the mid-fire cone 4. `--cone "Cone 6"` and `--cone 5.5` also work.
 
 ## MCP Setup
 

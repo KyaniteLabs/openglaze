@@ -84,11 +84,7 @@ def check_demo_compatibility():
                 top_recipe=demo_b["recipe"],
                 base_name=demo_a.get("name", glaze_a_name),
                 top_name=demo_b.get("name", glaze_b_name),
-                cone=(
-                    int(cone)
-                    if isinstance(cone, (int, str)) and str(cone).isdigit()
-                    else 10
-                ),
+                cone=cone if cone is not None else 10,
             )
             return jsonify(result.to_dict())
 

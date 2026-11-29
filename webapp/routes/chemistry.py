@@ -42,7 +42,7 @@ def batch_chemistry_analysis():
                 if current_app.config.get("FEATURES", {}).get("auth_enabled")
                 else None
             ),
-            cone=int(cone) if cone is not None else 10,
+            cone=cone if cone is not None else 10,
         )
         report = analyzer.generate_report()
         return jsonify(report)
@@ -117,7 +117,7 @@ def compare_glaze_recipes():
             recipe_b,
             name_a=name_a,
             name_b=name_b,
-            cone=int(cone) if cone is not None else 10,
+            cone=cone if cone is not None else 10,
         )
         return jsonify(result.to_dict())
     except Exception as e:
@@ -286,7 +286,7 @@ def predict_glaze_defects():
 
         result = predict_defects(
             recipe,
-            cone=int(cone) if cone is not None else 10,
+            cone=cone if cone is not None else 10,
             clay_body_cte=(float(clay_body_cte) if clay_body_cte is not None else None),
         )
         return jsonify(result.to_dict())
