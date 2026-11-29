@@ -67,7 +67,7 @@ class RecipeComparator:
         recipe_b: str,
         name_a: str = "Recipe A",
         name_b: str = "Recipe B",
-        cone: Optional[int] = None,
+        cone: Optional[int | str] = None,
     ) -> RecipeComparison:
         """Compare two recipes and highlight chemical differences.
 
@@ -273,7 +273,7 @@ def compare_recipes(
     recipe_b: str,
     name_a: str = "Recipe A",
     name_b: str = "Recipe B",
-    cone: Optional[int] = None,
+    cone: Optional[int | str] = None,
 ) -> RecipeComparison:
     """Convenience function to compare two recipes."""
     comparator = RecipeComparator()

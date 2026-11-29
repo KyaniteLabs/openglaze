@@ -10,6 +10,7 @@ from typing import Any, NoReturn
 
 from core.chemistry.batch import calculate_batch
 from core.chemistry.substitutions import suggest_substitutions
+from core.chemistry.cones import parse_cone
 from core.chemistry.umf import calculate_umf
 from core.errors import retry_message
 
@@ -33,11 +34,12 @@ def _split_materials(entries: list[str] | None) -> list[str] | None:
     return [name for name in names if name] or None
 
 
-def _parse_cone(value: Any) -> int | str:
-    raw = str(value).strip()
-    if raw.startswith("0") and len(raw) > 1:
-        return raw
-    return int(raw)
+def _parse_cone(value: Any) -> str:
+    """The canonical spelling of a cone ("04", "6", "5.5"); ValueError when not a cone."""
+    cone = parse_cone(value)
+    if cone is None:
+        raise ValueError(f"Invalid cone: {value}")
+    return cone.text
 
 
 def _project_brief() -> dict[str, Any]:
@@ -108,7 +110,10 @@ def main(argv: list[str] | None = None) -> None:
     umf.add_argument(
         "--cone",
         default="10",
-        help='Firing cone. Use leading zero for low-fire cones, e.g. "04". Defaults to 10.',
+        help=(
+            "Firing cone: 6, 10, '04' (leading zero = low fire), 'Cone 6', 5.5. "
+            "Defaults to 10."
+        ),
     )
 
     batch = subparsers.add_parser("batch", help="Scale a recipe to a test batch.")

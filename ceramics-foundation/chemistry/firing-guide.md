@@ -23,9 +23,9 @@
 | **7** | 1237°C (2259°F) | 1255°C (2291°F) | |
 | **8** | 1247°C (2277°F) | 1269°C (2316°F) | |
 | **9** | 1257°C (2295°F) | 1278°C (2332°F) | |
-| **10** (Slow: 27°F/hr) | 1249°C (2284°F) | | High-fire reduction, porcelain |
-| **10** (Medium: 108°F/hr) | 1285°C (2345°F) | | |
-| **10** (Fast: 270°F/hr) | 1305°C (2381°F) | | |
+| **10** | 1282°C (2340°F) | 1303°C (2377°F) | High-fire reduction, porcelain |
+
+Every row above is the Orton **Large Cone** figure at the two heating rates in the header (60°C/hr and 150°C/hr). Self-Supporting cones bend at slightly different temperatures: cone 10 reads 1251°C (2284°F) at 27°F/hr, 1285°C (2345°F) at 108°F/hr and 1305°C (2381°F) at 270°F/hr. Do not mix the two cone types in one comparison.
 
 ### Cone Accuracy
 - A cone accurately measures temperature when bent to approximately **90 degrees**

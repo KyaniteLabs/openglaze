@@ -2,6 +2,10 @@
  * ComboDetailPanel - Slide-out detail panel for glaze combinations
  * Shows all combo data instantly (no API calls): warnings, prediction,
  * application instructions, side-by-side glaze details, food safety
+ *
+ * Every stored value (names, warnings, recipe text, chemistry results) is put
+ * into the markup through escapeHTML(); the raw interpolations are the literal
+ * badges built in this file. tests/test_frontend_markup_escape.py checks both.
  */
 class ComboDetailPanel {
     constructor(container) {
@@ -59,22 +63,24 @@ class ComboDetailPanel {
         const top = this.topGlaze;
         const warnings = this._getWarnings();
         const foodSafety = this._getFoodSafety();
+        const riskLabel = (combo.risk || 'low').charAt(0).toUpperCase() + (combo.risk || 'low').slice(1);
 
         let html = '';
 
-        // Header
+        // Header. Every stored value is inserted through escapeHTML(); the only
+        // raw interpolations are the literal badges built in this file.
         html += `
         <div class="combo-detail-header">
             <div class="combo-detail-header-top">
                 <div class="combo-detail-swatches">
-                    <div class="combo-detail-swatch" style="background-color: ${base?.hex || '#ccc'}" title="${combo.base}"></div>
+                    <div class="combo-detail-swatch" style="background-color: ${escapeHTML(this._swatchColor(base))}" title="${escapeHTML(combo.base)}"></div>
                     <span class="combo-detail-swatch-arrow">&rarr;</span>
-                    <div class="combo-detail-swatch" style="background-color: ${top?.hex || '#ccc'}" title="${combo.top}"></div>
+                    <div class="combo-detail-swatch" style="background-color: ${escapeHTML(this._swatchColor(top))}" title="${escapeHTML(combo.top)}"></div>
                 </div>
                 <div class="combo-detail-header-info">
-                    <h2 class="combo-detail-title">${combo.top} over ${combo.base}</h2>
+                    <h2 class="combo-detail-title">${escapeHTML(combo.top)} over ${escapeHTML(combo.base)}</h2>
                     <div class="combo-detail-badges">
-                        <span class="badge badge-risk-${combo.risk || 'low'}">${(combo.risk || 'low').charAt(0).toUpperCase() + (combo.risk || 'low').slice(1)} Risk</span>
+                        <span class="badge badge-risk-${escapeHTML(combo.risk || 'low')}">${escapeHTML(riskLabel)} Risk</span>
                         ${combo.type === 'proven' ? '<span class="badge badge-proven">Proven</span>' : '<span class="badge badge-hypothesis">Hypothesis</span>'}
                         ${foodSafety.badge}
                     </div>
@@ -86,7 +92,7 @@ class ComboDetailPanel {
         // Scrollable body
         html += '<div class="combo-detail-scroll">';
 
-        // Warnings
+        // Warnings: each entry is built in _getWarnings() with its names escaped.
         if (warnings.length > 0) {
             html += '<div class="combo-detail-warnings">';
             warnings.forEach(w => {
@@ -100,13 +106,13 @@ class ComboDetailPanel {
             html += '<div class="combo-detail-section">';
             html += '<h3 class="combo-detail-section-title">Prediction</h3>';
             if (combo.result) {
-                html += `<p class="combo-detail-result">${combo.result}</p>`;
+                html += `<p class="combo-detail-result">${escapeHTML(combo.result)}</p>`;
             }
             if (combo.chemistry) {
-                html += `<p class="combo-detail-chemistry">${combo.chemistry}</p>`;
+                html += `<p class="combo-detail-chemistry">${escapeHTML(combo.chemistry)}</p>`;
             }
             if (combo.bestOn) {
-                html += `<p class="combo-detail-best-on"><strong>Best on:</strong> ${combo.bestOn}</p>`;
+                html += `<p class="combo-detail-best-on"><strong>Best on:</strong> ${escapeHTML(combo.bestOn)}</p>`;
             }
             html += '</div>';
         }
@@ -115,7 +121,7 @@ class ComboDetailPanel {
         if (combo.application) {
             html += '<div class="combo-detail-section">';
             html += '<h3 class="combo-detail-section-title">Application</h3>';
-            html += `<p class="combo-detail-application">${combo.application}</p>`;
+            html += `<p class="combo-detail-application">${escapeHTML(combo.application)}</p>`;
             html += '</div>';
         }
 
@@ -153,6 +159,10 @@ class ComboDetailPanel {
         return html;
     }
 
+    _swatchColor(glaze) {
+        return safeColor(glaze?.hex);
+    }
+
     _buildGlazeColumn(glaze, role) {
         if (!glaze) {
             return `<div class="combo-detail-glaze-col">
@@ -162,30 +172,30 @@ class ComboDetailPanel {
 
         let html = `<div class="combo-detail-glaze-col">`;
         html += `<div class="combo-detail-glaze-col-header">`;
-        html += `<div class="combo-detail-glaze-mini-swatch" style="background-color: ${glaze.hex || '#ccc'}"></div>`;
+        html += `<div class="combo-detail-glaze-mini-swatch" style="background-color: ${escapeHTML(this._swatchColor(glaze))}"></div>`;
         html += `<div>`;
-        html += `<h4>${glaze.name}</h4>`;
-        html += `<span class="combo-detail-role">${role}</span>`;
-        if (glaze.family) html += `<span class="combo-detail-family">${glaze.family}</span>`;
+        html += `<h4>${escapeHTML(glaze.name)}</h4>`;
+        html += `<span class="combo-detail-role">${escapeHTML(role)}</span>`;
+        if (glaze.family) html += `<span class="combo-detail-family">${escapeHTML(glaze.family)}</span>`;
         html += `</div></div>`;
 
         if (glaze.chemistry) {
-            html += `<div class="combo-detail-glaze-field"><strong>Chemistry</strong><p>${glaze.chemistry}</p></div>`;
+            html += `<div class="combo-detail-glaze-field"><strong>Chemistry</strong><p>${escapeHTML(glaze.chemistry)}</p></div>`;
         }
         if (glaze.behavior) {
-            html += `<div class="combo-detail-glaze-field"><strong>Behavior</strong><p>${glaze.behavior}</p></div>`;
+            html += `<div class="combo-detail-glaze-field"><strong>Behavior</strong><p>${escapeHTML(glaze.behavior)}</p></div>`;
         }
         if (glaze.layering) {
-            html += `<div class="combo-detail-glaze-field"><strong>Layering</strong><p>${glaze.layering}</p></div>`;
+            html += `<div class="combo-detail-glaze-field"><strong>Layering</strong><p>${escapeHTML(glaze.layering)}</p></div>`;
         }
         if (glaze.warning) {
-            html += `<div class="combo-detail-glaze-warning">${glaze.warning}</div>`;
+            html += `<div class="combo-detail-glaze-warning">${escapeHTML(glaze.warning)}</div>`;
         }
         if (glaze.recipe) {
-            html += `<div class="combo-detail-glaze-field"><strong>Recipe</strong><pre>${glaze.recipe}</pre></div>`;
+            html += `<div class="combo-detail-glaze-field"><strong>Recipe</strong><pre>${escapeHTML(glaze.recipe)}</pre></div>`;
         }
         if (glaze.source) {
-            html += `<p class="combo-detail-source">${glaze.source}</p>`;
+            html += `<p class="combo-detail-source">${escapeHTML(glaze.source)}</p>`;
         }
 
         html += '</div>';
@@ -193,6 +203,8 @@ class ComboDetailPanel {
     }
 
     _getWarnings() {
+        // Every entry is HTML whose stored parts are already escaped, so the
+        // template inserts the entries as they are.
         const warnings = [];
         const base = this.baseGlaze;
         const top = this.topGlaze;
@@ -200,15 +212,15 @@ class ComboDetailPanel {
 
         // Combo-level warning
         if (combo.warning) {
-            warnings.push(combo.warning);
+            warnings.push(escapeHTML(combo.warning));
         }
 
         // Glaze-level warnings
         if (base?.warning) {
-            warnings.push(`<strong>${base.name}:</strong> ${base.warning}`);
+            warnings.push(`<strong>${escapeHTML(base.name)}:</strong> ${escapeHTML(base.warning)}`);
         }
         if (top?.warning) {
-            warnings.push(`<strong>${top.name}:</strong> ${top.warning}`);
+            warnings.push(`<strong>${escapeHTML(top.name)}:</strong> ${escapeHTML(top.warning)}`);
         }
 
         // Client-side compatibility checks
@@ -217,7 +229,7 @@ class ComboDetailPanel {
         const topIsShino = top?.family === 'Shinos';
         const isProven = combo.type === 'proven' || combo.type === 'research-backed';
         if (topIsShino && !baseIsShino && !isProven) {
-            warnings.push(`${top.name} (Shino) over ${base.name} has high crawl risk — Shinos shrink significantly and may pull away from glazes with different thermal expansion`);
+            warnings.push(`${escapeHTML(top.name)} (Shino) over ${escapeHTML(base.name)} has high crawl risk — Shinos shrink significantly and may pull away from glazes with different thermal expansion`);
         }
 
         // Both high in iron → may be too dark
@@ -230,7 +242,7 @@ class ComboDetailPanel {
         // Copper in top glaze → reduction sensitive
         const topHasCopper = top?.chemistry?.toLowerCase().includes('copper');
         if (topHasCopper) {
-            warnings.push(`${top.name} contains copper — color is highly reduction-sensitive; results vary with kiln atmosphere`);
+            warnings.push(`${escapeHTML(top.name)} contains copper — color is highly reduction-sensitive; results vary with kiln atmosphere`);
         }
 
         return warnings;
@@ -289,7 +301,7 @@ class ComboDetailPanel {
             if (this.combo.photo) {
                 photoArea.innerHTML = `
                     <div class="combo-detail-photo">
-                        <img src="/${this.combo.photo}" alt="${this.combo.top} over ${this.combo.base}">
+                        <img src="/${escapeHTML(this.combo.photo)}" alt="${escapeHTML(this.combo.top)} over ${escapeHTML(this.combo.base)}">
                     </div>
                 `;
             } else {
@@ -305,7 +317,7 @@ class ComboDetailPanel {
                                 this.combo.photo = path;
                                 photoArea.innerHTML = `
                                     <div class="combo-detail-photo">
-                                        <img src="${url}" alt="${this.combo.top} over ${this.combo.base}">
+                                        <img src="${escapeHTML(url)}" alt="${escapeHTML(this.combo.top)} over ${escapeHTML(this.combo.base)}">
                                     </div>
                                 `;
                             },
@@ -330,19 +342,22 @@ class ComboDetailPanel {
         const section = this.element.querySelector('#combo-umf-section');
         if (!section) return;
 
-        const glazeNames = [];
-        if (this.baseGlaze) glazeNames.push(this.baseGlaze.name);
-        if (this.topGlaze) glazeNames.push(this.topGlaze.name);
+        const glazes = [this.baseGlaze, this.topGlaze].filter(Boolean);
 
-        if (glazeNames.length === 0) {
+        if (glazes.length === 0) {
             section.querySelector('.combo-umf-loading').textContent = 'No glaze data available for analysis.';
             return;
         }
 
         const results = {};
-        const promises = glazeNames.map(async (name) => {
+        const promises = glazes.map(async (glaze) => {
+            const name = glaze.name;
             try {
-                const resp = await fetch(`/api/glazes/${encodeURIComponent(name)}/umf`);
+                // The surface verdict follows the firing cone; a glaze without one
+                // is judged by the flat thresholds, so it sends no cone.
+                const cone = glaze && glaze.cone ? String(glaze.cone).trim() : '';
+                const query = cone ? `?cone=${encodeURIComponent(cone)}` : '';
+                const resp = await fetch(`/api/glazes/${encodeURIComponent(name)}/umf${query}`);
                 if (resp.ok) {
                     results[name] = await resp.json();
                 } else {
@@ -379,8 +394,8 @@ class ComboDetailPanel {
         for (const [name, data] of Object.entries(results)) {
             if (!data.success || !data.umf_formula) {
                 html += `<div class="combo-umf-card">
-                    <h4>${name}</h4>
-                    <p class="text-tertiary">${data.error || 'No recipe data'}</p>
+                    <h4>${escapeHTML(name)}</h4>
+                    <p class="text-tertiary">${escapeHTML(data.error || 'No recipe data')}</p>
                 </div>`;
                 continue;
             }
@@ -391,11 +406,11 @@ class ComboDetailPanel {
             const warnings = (data.limit_warnings || []).filter(w => w);
 
             html += `<div class="combo-umf-card">`;
-            html += `<h4>${name}</h4>`;
+            html += `<h4>${escapeHTML(name)}</h4>`;
 
             // Surface prediction badge
             if (data.surface_prediction) {
-                html += `<span class="combo-umf-surface ${surface.cls}">${surface.label}</span>`;
+                html += `<span class="combo-umf-surface ${escapeHTML(surface.cls)}">${escapeHTML(surface.label)}</span>`;
             }
 
             // Key ratios
@@ -403,22 +418,22 @@ class ComboDetailPanel {
             if (r.sio2_al2o3) {
                 html += `<div class="combo-umf-ratio">
                     <span class="combo-umf-ratio-label">SiO2:Al2O3</span>
-                    <span class="combo-umf-ratio-value">${r.sio2_al2o3}</span>
-                    <span class="combo-umf-ratio-desc">${this._interpretRatio('sio2_al2o3', r.sio2_al2o3)}</span>
+                    <span class="combo-umf-ratio-value">${escapeHTML(r.sio2_al2o3)}</span>
+                    <span class="combo-umf-ratio-desc">${escapeHTML(this._interpretRatio('sio2_al2o3', r.sio2_al2o3))}</span>
                 </div>`;
             }
             if (r.flux_al2o3) {
                 html += `<div class="combo-umf-ratio">
                     <span class="combo-umf-ratio-label">Flux:Al2O3</span>
-                    <span class="combo-umf-ratio-value">${r.flux_al2o3}</span>
-                    <span class="combo-umf-ratio-desc">${this._interpretRatio('flux_al2o3', r.flux_al2o3)}</span>
+                    <span class="combo-umf-ratio-value">${escapeHTML(r.flux_al2o3)}</span>
+                    <span class="combo-umf-ratio-desc">${escapeHTML(this._interpretRatio('flux_al2o3', r.flux_al2o3))}</span>
                 </div>`;
             }
             if (r.knao_cao !== undefined) {
                 html += `<div class="combo-umf-ratio">
                     <span class="combo-umf-ratio-label">KNaO:CaO</span>
-                    <span class="combo-umf-ratio-value">${r.knao_cao}</span>
-                    <span class="combo-umf-ratio-desc">${this._interpretRatio('knao_cao', r.knao_cao)}</span>
+                    <span class="combo-umf-ratio-value">${escapeHTML(r.knao_cao)}</span>
+                    <span class="combo-umf-ratio-desc">${escapeHTML(this._interpretRatio('knao_cao', r.knao_cao))}</span>
                 </div>`;
             }
             html += `</div>`;
@@ -434,7 +449,7 @@ class ComboDetailPanel {
                     const val = f[ox];
                     const isFlux = ox !== 'Al2O3' && ox !== 'SiO2' && ox !== 'B2O3' && ox !== 'TiO2' && ox !== 'P2O5';
                     const cls = isFlux ? '' : (ox === 'Al2O3' ? 'combo-umf-al2o3' : 'combo-umf-sio2');
-                    html += `<span class="combo-umf-oxide ${cls}"><span class="combo-umf-oxide-name">${ox}</span> <span class="combo-umf-oxide-val">${val.toFixed(val >= 1 ? 2 : 3)}</span></span>`;
+                    html += `<span class="combo-umf-oxide ${escapeHTML(cls)}"><span class="combo-umf-oxide-name">${escapeHTML(ox)}</span> <span class="combo-umf-oxide-val">${escapeHTML(val.toFixed(val >= 1 ? 2 : 3))}</span></span>`;
                 }
                 html += `</div>`;
             }
@@ -443,7 +458,7 @@ class ComboDetailPanel {
             if (warnings.length > 0) {
                 html += `<div class="combo-umf-warnings">`;
                 warnings.forEach(w => {
-                    html += `<div class="combo-umf-warning">⚠ ${w}</div>`;
+                    html += `<div class="combo-umf-warning">⚠ ${escapeHTML(w)}</div>`;
                 });
                 html += `</div>`;
             }

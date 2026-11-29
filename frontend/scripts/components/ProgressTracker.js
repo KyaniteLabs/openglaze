@@ -93,9 +93,9 @@ class ProgressTracker {
         if (Object.keys(stages).length) {
             stageEl.innerHTML = Object.entries(stages).map(([stage, count]) => `
                 <div class="pt-stage-row">
-                    <span class="pt-stage-dot" style="background: ${stageColors[stage] || 'var(--border)'}"></span>
-                    <span class="pt-stage-name">${stage}</span>
-                    <span class="pt-stage-count">${count}</span>
+                    <span class="pt-stage-dot" style="background: ${escapeHTML(stageColors[stage] || 'var(--border)')}"></span>
+                    <span class="pt-stage-name">${escapeHTML(stage)}</span>
+                    <span class="pt-stage-count">${escapeHTML(count)}</span>
                 </div>
             `).join('');
         } else {

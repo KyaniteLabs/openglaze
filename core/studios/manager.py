@@ -225,6 +225,18 @@ class StudioManager:
         conn.close()
         return True
 
+    def is_member(self, studio_id: str, user_id: str) -> bool:
+        """True when the user is a member of the studio."""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT 1 FROM studio_members WHERE studio_id = ? AND user_id = ?",
+            (studio_id, user_id),
+        )
+        found = cursor.fetchone() is not None
+        conn.close()
+        return found
+
     # ---- Lab Queue ----
 
     def get_lab_queue(self, studio_id: str) -> List[dict]:

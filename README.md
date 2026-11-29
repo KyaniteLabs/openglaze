@@ -153,6 +153,8 @@ python -m openglaze_mcp
 ```
 
 - CLI: `python -m openglaze_cli` exposes project brief, UMF, batch scaling, and substitutions.
+- Cone spelling: `--cone 04` (leading zero) is low-fire cone 04, `--cone 6` or `--cone "Cone 6"` is cone 6, `--cone 5.5` is a half cone. The web routes (`?cone=04`) and the MCP tool take the same spellings. A cone without its own limits row (4, 06, 12) is judged against the midpoint of the rows bracketing it, or against the table's end row; the result names that row in `limits_source`, explains it in `cone_note`, and every range warning names it too (`the cone 04 range (0.15-0.4), used for cone 05`).
+- Limits coverage: the limits table has rows for ten oxides. Any other oxide above 0.05 in the unity formula (for example Li2O, SrO, PbO) is listed in `unchecked_oxides` and named in the last `limit_warnings` sentence, and the limits rating stays at `medium` or lower while one is present.
 - MCP: `python -m openglaze_mcp` starts a stdio MCP server with glaze recipe tools for agent hosts.
 - Skill: [`skills/openglaze/SKILL.md`](skills/openglaze/SKILL.md) guides compatible agents on when to use the CLI or MCP server and how to keep glaze-safety claims bounded.
 

@@ -14,6 +14,13 @@ from .materials import (
     FLUX_OXIDES,
 )
 from .parser import parse_recipe_string
+from .cones import (
+    DEFAULT_LIMITS,
+    LimitsResolution,
+    cone_bucket,
+    parse_cone,
+    resolve_limits,
+)
 from .data_loader import load_surface_thresholds, load_umf_targets
 from .thermal_expansion import calculate_cte
 
@@ -21,97 +28,79 @@ logger = logging.getLogger(__name__)
 
 
 # Target formulas (guidelines, not absolute limits)
-# Default: cone 10 ranges. Loaded from ceramics-foundation if available.
+# Default: cone 10 ranges. Used when there is no cone or no table.
 # Digitalfire notes these are "targets" not "limits" — many successful glazes
 # fall outside these ranges. Use as starting points, not rules.
-_LIMIT_FORMULAS_DEFAULT: Dict[str, tuple] = {
-    "K2O": (0.0, 0.5),
-    "Na2O": (0.0, 0.5),
-    "KNaO": (0.1, 0.5),  # combined
-    "CaO": (0.2, 0.8),
-    "MgO": (0.0, 0.4),
-    "BaO": (0.0, 0.3),
-    "ZnO": (0.0, 0.3),
-    "Al2O3": (0.2, 0.6),
-    "SiO2": (2.5, 6.0),
-    "B2O3": (0.0, 0.3),
-}
+_LIMIT_FORMULAS_DEFAULT: Dict[str, tuple] = DEFAULT_LIMITS
 
 
 def _cone_key_candidates(cone: Any) -> list[str]:
-    raw = str(cone).strip().lower().removeprefix("cone").strip("_- ")
-    if not raw:
-        raw = "10"
+    """The one limits-table key `cone` can name; empty when it is not a cone.
 
-    candidates = [f"cone_{raw}"]
-    if raw.isdigit():
-        as_int = int(raw)
-        unpadded = f"cone_{as_int}"
-        for key in (unpadded,):
-            if key not in candidates:
-                candidates.append(key)
-    return candidates
+    Kept for the Lean differential test. `get_limit_formulas` no longer reads
+    this: it goes through `resolve_limits`, which also judges a cone without a
+    row of its own.
+    """
+    parsed = parse_cone(cone)
+    return [f"cone_{parsed.text}"] if parsed is not None else []
 
 
 def _cone_threshold_number(cone: Any) -> int:
-    raw = str(cone).strip().lower().removeprefix("cone").strip("_- ")
-    if raw.startswith("0") and len(raw) > 1:
-        return 0
-    try:
-        return int(raw)
-    except ValueError:
+    """Numeric reading of a cone for thresholds that compare cone numbers.
+
+    The zero series reads 0 (every zero cone is cooler than cone 1); a regular
+    cone reads its number; anything that is not a cone reads 10.
+    """
+    parsed = parse_cone(cone)
+    if parsed is None:
         return 10
+    return 0 if parsed.series == "zero" else parsed.number
+
+
+def _limit_rows(umf_data: Optional[dict]) -> Dict[str, Dict[str, tuple]]:
+    """Oxide (lo, hi) tuples per cone key, from the loaded UMF target table."""
+    if not umf_data or "ranges" not in umf_data:
+        return {}
+    rows: Dict[str, Dict[str, tuple]] = {}
+    for key, cone_ranges in umf_data["ranges"].items():
+        formulas = {}
+        for oxide, bounds in cone_ranges.items():
+            if isinstance(bounds, dict) and "min" in bounds and "max" in bounds:
+                formulas[oxide] = (bounds["min"], bounds["max"])
+        if formulas:
+            rows[key] = formulas
+    return rows
 
 
 def get_limit_formulas(cone: int | str = 10) -> Dict[str, tuple]:
     """Get UMF limit formulas for a specific cone.
 
-    Loads cone-specific ranges from ceramics-foundation if available,
-    otherwise falls back to default cone 10 ranges.
+    A cone with a row of its own gets that row. One without is judged against
+    the per-oxide midpoint of the rows bracketing it in Orton order, or against
+    the table's end row; `resolve_limits` names the row used. With no table,
+    the built-in cone 10 ranges.
     """
-    umf_data = load_umf_targets()
-    if umf_data and "ranges" in umf_data:
-        for cone_key in _cone_key_candidates(cone):
-            if cone_key not in umf_data["ranges"]:
-                continue
-            cone_ranges = umf_data["ranges"][cone_key]
-            formulas = {}
-            for oxide, bounds in cone_ranges.items():
-                if isinstance(bounds, dict) and "min" in bounds and "max" in bounds:
-                    formulas[oxide] = (bounds["min"], bounds["max"])
-            if formulas:
-                return formulas
-    return dict(_LIMIT_FORMULAS_DEFAULT)
+    return resolve_limits(parse_cone(cone), _limit_rows(load_umf_targets())).formulas
 
 
 def _get_surface_thresholds(cone: Optional[int | str] = None) -> Tuple[float, float]:
     """Get surface prediction thresholds for a given cone.
 
     Low-fire glazes need more flux to mature, so they appear glossier
-    at lower SiO2:Al2O3 ratios than high-fire glazes.
+    at lower SiO2:Al2O3 ratios than high-fire glazes. The cone picks its
+    bucket through the one cone reader (`cones.cone_bucket`); no cone and a
+    value that is not a cone both read as cone 10.
 
     Returns (t_glossy, t_satin) thresholds.
     """
-    data = load_surface_thresholds()
-    if data and "cone_thresholds" in data:
-        # Find the best matching cone range
-        cone_ranges = data["cone_thresholds"]
-        if cone is not None:
-            cone_number = _cone_threshold_number(cone)
-            # Map cone to range key
-            if cone_number <= 3:
-                key = "low_fire"
-            elif cone_number <= 6:
-                key = "mid_range"
-            elif cone_number <= 11:
-                key = "high_fire"
-            else:
-                key = "high_fire"
-            if key in cone_ranges:
-                return (
-                    cone_ranges[key].get("glossy", 5),
-                    cone_ranges[key].get("satin", 4),
-                )
+    data = load_surface_thresholds() or {}
+    bucket = cone_bucket(parse_cone(cone))
+    cone_ranges = data.get("cone_thresholds", {})
+    if bucket in cone_ranges:
+        return (
+            cone_ranges[bucket].get("glossy", 5),
+            cone_ranges[bucket].get("satin", 4),
+        )
 
     # Fall back to legacy thresholds or Stull defaults
     if data:
@@ -120,6 +109,82 @@ def _get_surface_thresholds(cone: Optional[int | str] = None) -> Tuple[float, fl
             data.get("sio2_al2o3_thresholds", {}).get("satin", 4),
         )
     return 5, 4
+
+
+def _checked_value(umf: Dict[str, float], oxide: str) -> float:
+    """The value `_check_limits` compares for `oxide`.
+
+    The combined alkali is the sum of two four-decimal parts, and the float
+    sum can land a hair under a limit the parts add to exactly (0.01 + 0.09
+    is 0.09999999999999999), so it is rounded to four decimals first.
+    """
+    if oxide == "KNaO":
+        return round(umf.get("K2O", 0) + umf.get("Na2O", 0), 4)
+    return umf.get(oxide, 0)
+
+
+def limit_deviations(
+    umf: Dict[str, float], limit_formulas: Dict[str, tuple]
+) -> List[float]:
+    """How far each oxide sits outside its range, as a fraction of the limit crossed.
+
+    Uses exactly the two conditions `_check_limits` warns on, on the same
+    rounded value: a value above 0 and below the low end gives
+    (lo - value) / lo; a value above the high end gives (value - hi) / hi.
+    An oxide inside its range, or at exactly 0, adds nothing.
+    """
+    deviations = []
+    for oxide, (lo, hi) in limit_formulas.items():
+        value = _checked_value(umf, oxide)
+
+        if value > 0 and value < lo:
+            deviations.append((lo - value) / lo)
+        elif value > hi:
+            deviations.append((value - hi) / hi if hi > 0 else 0.0)
+    return deviations
+
+
+# An oxide the limits row has no figure for is reported once it reaches this
+# share of the unity formula. 0.05 is Product's proposal, not a measurement: it
+# keeps a feldspar's strontium trace out of the note. The Science Lab may name
+# another figure.
+UNCHECKED_OXIDE_TRACE = 0.05
+
+
+def unchecked_oxides(
+    umf: Dict[str, float], limit_formulas: Dict[str, tuple]
+) -> Dict[str, float]:
+    """Oxides in `umf` the limits row has no figure for, above the trace.
+
+    The alkalis are covered by the combined KNaO row. Every other oxide in
+    the formula above `UNCHECKED_OXIDE_TRACE` is returned, largest first; an
+    oxide the row does have is never returned, whatever its value.
+    """
+    covered = set(limit_formulas)
+    if "KNaO" in covered:
+        covered.update(("K2O", "Na2O"))
+    unchecked = {
+        oxide: value
+        for oxide, value in umf.items()
+        if oxide not in covered and value > UNCHECKED_OXIDE_TRACE
+    }
+    return dict(sorted(unchecked.items(), key=lambda item: -item[1]))
+
+
+def unchecked_note(unchecked: Dict[str, float]) -> Optional[str]:
+    """The sentence that names the oxides the limits check could not judge."""
+    if not unchecked:
+        return None
+    named = [f"{oxide} ({value:.2f})" for oxide, value in unchecked.items()]
+    if len(named) == 1:
+        return (
+            f"{named[0]} is in this glaze but has no row in the limits table, "
+            "so it was not checked."
+        )
+    return (
+        f"{', '.join(named[:-1])} and {named[-1]} are in this glaze but have no "
+        "row in the limits table, so they were not checked."
+    )
 
 
 # Legacy name for backward compatibility
@@ -143,6 +208,11 @@ class UMFResult:
     error: Optional[str] = None
     missing_materials: List[str] = field(default_factory=list)
     cone: Optional[int | str] = None
+    cone_note: Optional[str] = None
+    limits_source: Optional[str] = None
+    # Oxide -> unity-formula value, for oxides above the trace that the limits
+    # row has no figure for; the limits check did not judge them.
+    unchecked_oxides: Dict[str, float] = field(default_factory=dict)
     confidence: Dict[str, str] = field(default_factory=dict)
     recommendations: List[str] = field(default_factory=list)
 
@@ -161,6 +231,9 @@ class UMFResult:
             "error": self.error,
             "missing_materials": self.missing_materials,
             "cone": self.cone,
+            "cone_note": self.cone_note,
+            "limits_source": self.limits_source,
+            "unchecked_oxides": self.unchecked_oxides,
             "confidence": self.confidence,
             "recommendations": self.recommendations,
         }
@@ -191,7 +264,13 @@ class UMFAnalyzer:
             UMFResult with formula, ratios, surface prediction, CTE, limit warnings,
             confidence indicators, and actionable recommendations.
         """
+        # One reader for the cone. `cone` echoes the caller's value; a value
+        # that is not a cone is analysed as cone 10 and says so in `warnings`.
         effective_cone = cone if cone is not None else 10
+        parsed_cone = parse_cone(cone)
+        cone_warnings: List[str] = []
+        if cone is not None and parsed_cone is None:
+            cone_warnings.append(f"{cone} is not a cone number; analysed as cone 10.")
 
         # Step 1: Parse the recipe
         parse_result = parse_recipe_string(recipe_string)
@@ -249,12 +328,15 @@ class UMFAnalyzer:
         # Step 6: Calculate thermal expansion coefficient (ALL oxides, mole fraction method)
         cte = calculate_cte(umf)
 
-        # Step 7: Check against cone-specific limit formulas
-        limit_warnings = self._check_limits(umf, effective_cone)
+        # Step 7: Check against the limits row this cone is judged by; the
+        # warnings name the cone by its canonical spelling ("04", "6").
+        limits = resolve_limits(parsed_cone, _limit_rows(load_umf_targets()))
+        named_cone = parsed_cone.text if parsed_cone is not None else 10
+        limit_warnings, unchecked = self._judge_limits(umf, named_cone, limits)
 
         # Step 8: Build confidence and recommendations
         confidence = self._build_confidence(
-            umf, ratios, limit_warnings, surface_confidence, effective_cone
+            limit_deviations(umf, limits.formulas), surface_confidence, bool(unchecked)
         )
         recommendations = self._build_recommendations(
             umf,
@@ -263,10 +345,10 @@ class UMFAnalyzer:
             surface,
             surface_confidence,
             cte,
-            effective_cone,
+            named_cone,
         )
 
-        extra_warnings = []
+        extra_warnings = list(cone_warnings)
         if parse_result.normalized:
             extra_warnings.append("Recipe percentages were normalized to sum to 100")
 
@@ -284,6 +366,9 @@ class UMFAnalyzer:
                 warnings=extra_warnings,
                 missing_materials=missing_materials,
                 cone=effective_cone,
+                cone_note=limits.note,
+                limits_source=limits.source,
+                unchecked_oxides=unchecked,
                 confidence=confidence,
                 recommendations=[
                     f'Materials not found in database: {", ".join(missing_materials)}.',
@@ -306,6 +391,9 @@ class UMFAnalyzer:
             warnings=extra_warnings,
             missing_materials=missing_materials,
             cone=effective_cone,
+            cone_note=limits.note,
+            limits_source=limits.source,
+            unchecked_oxides=unchecked,
             confidence=confidence,
             recommendations=recommendations,
         )
@@ -398,7 +486,9 @@ class UMFAnalyzer:
 
         return ratios
 
-    def _predict_surface(self, ratios: Dict[str, float], cone: int) -> Tuple[str, str]:
+    def _predict_surface(
+        self, ratios: Dict[str, float], cone: Optional[int | str]
+    ) -> Tuple[str, str]:
         """Predict surface character from UMF ratios.
 
         Uses cone-specific thresholds. Low-fire glazes mature with more flux,
@@ -446,34 +536,61 @@ class UMFAnalyzer:
 
         return surface, confidence
 
-    def _check_limits(self, umf: Dict[str, float], cone: int | str) -> List[str]:
+    def _judge_limits(
+        self, umf: Dict[str, float], cone: int | str, limits: LimitsResolution
+    ) -> Tuple[List[str], Dict[str, float]]:
+        """Range warnings for the row `limits` names, then the oxides with no row.
+
+        Returns the warnings and, apart from them, the oxides above the trace
+        that the row has no figure for. Those are named in the last warning:
+        a verdict that skipped something says so.
+        """
+        warnings = self._check_limits(
+            umf, cone, limits.formulas, limits.range_parts(cone)
+        )
+        unchecked = unchecked_oxides(umf, limits.formulas)
+        note = unchecked_note(unchecked)
+        if note:
+            warnings.append(note)
+        return warnings, unchecked
+
+    def _check_limits(
+        self,
+        umf: Dict[str, float],
+        cone: int | str,
+        limit_formulas: Optional[Dict[str, tuple]] = None,
+        range_parts: Optional[Tuple[str, str]] = None,
+    ) -> List[str]:
         """Check UMF values against cone-specific target formula guidelines.
 
         Note: these are guidelines based on common ranges for the target cone,
         not absolute limits. Many successful glazes fall outside these ranges.
+
+        `limit_formulas` is the row this cone is judged by; when it is not
+        given, the row is looked up for `cone`. `range_parts` is how a
+        sentence names that row when it is a stand-in for the cone (see
+        `LimitsResolution.range_parts`); by default it is the cone's own.
         """
         warnings = []
-        limit_formulas = get_limit_formulas(cone)
+        if limit_formulas is None:
+            limit_formulas = get_limit_formulas(cone)
+        the_range, tail = range_parts or (f"the typical cone {cone} range", "")
 
         # Check individual oxides
         for oxide, (lo, hi) in limit_formulas.items():
-            if oxide == "KNaO":
-                # Combined alkali check
-                value = umf.get("K2O", 0) + umf.get("Na2O", 0)
-            else:
-                value = umf.get(oxide, 0)
+            value = _checked_value(umf, oxide)
 
             if value > 0 and value < lo:
                 warnings.append(
                     (
-                        f"{oxide} ({value:.2f}) is below the typical cone {cone} range ({lo}-{hi}). Many glazes "
+                        f"{oxide} ({value:.2f}) is below {the_range} ({lo}-{hi}){tail}. Many glazes "
                         f"work outside these guidelines — this is informational only."
                     )
                 )
             elif value > hi:
                 warnings.append(
                     (
-                        f"{oxide} ({value:.2f}) is above the typical cone {cone} range ({lo}-{hi}). Many classic "
+                        f"{oxide} ({value:.2f}) is above {the_range} ({lo}-{hi}){tail}. Many classic "
                         f"glazes intentionally exceed these ranges — this is informational only."
                     )
                 )
@@ -513,50 +630,25 @@ class UMFAnalyzer:
 
     def _build_confidence(
         self,
-        umf: Dict[str, float],
-        ratios: Dict[str, float],
-        limit_warnings: List[str],
+        deviations: List[float],
         surface_confidence: str,
-        cone: int,
+        unchecked: bool = False,
     ) -> Dict[str, str]:
-        """Build confidence indicators for each prediction."""
-        confidence = {
-            "surface": surface_confidence,
-        }
+        """Build confidence indicators for each prediction.
 
-        # Limit confidence
-        if not limit_warnings:
-            confidence["limits"] = "high"
+        `limits` is read from the numbers, never from the warning text: "low"
+        when any oxide sits more than 20 % outside its range, "medium" when
+        any oxide is outside or an oxide above the trace has no row to be
+        judged against, else "high".
+        """
+        confidence = {"surface": surface_confidence}
+
+        if any(d > 0.2 for d in deviations):
+            confidence["limits"] = "low"
+        elif any(d > 0 for d in deviations) or unchecked:
+            confidence["limits"] = "medium"
         else:
-            # Count how many are "near edge" vs "far outside"
-            near_edge = 0
-            far_outside = 0
-            for w in limit_warnings:
-                # Parse the warning to see how far outside
-                # Format: "OXIDE (X.XX) is below/above typical range (LO-HI)"
-                try:
-                    parts = w.split()
-                    value_str = parts[1].strip("()")
-                    value = float(value_str)
-                    range_str = parts[-2].strip("— guideline only").strip()
-                    lo, hi = map(float, range_str.split("-"))
-                    if value < lo:
-                        deviation = (lo - value) / lo if lo > 0 else 0
-                    else:
-                        deviation = (value - hi) / hi if hi > 0 else 0
-                    if deviation <= 0.2:
-                        near_edge += 1
-                    else:
-                        far_outside += 1
-                except (ValueError, IndexError):
-                    near_edge += 1
-
-            if far_outside > 0:
-                confidence["limits"] = "low"
-            elif near_edge > 0:
-                confidence["limits"] = "medium"
-            else:
-                confidence["limits"] = "high"
+            confidence["limits"] = "high"
 
         # Overall confidence
         levels = {"high": 3, "medium": 2, "low": 1, "unknown": 0}
@@ -577,7 +669,7 @@ class UMFAnalyzer:
         surface: str,
         surface_confidence: str,
         cte: Optional[float],
-        cone: int,
+        cone: int | str,
     ) -> List[str]:
         """Build actionable recommendations based on the analysis."""
         recommendations = []

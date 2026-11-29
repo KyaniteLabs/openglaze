@@ -70,7 +70,10 @@ class BatchAnalyzer:
     """Batch UMF and compatibility analysis across all glazes and combinations."""
 
     def __init__(
-        self, db_path: str, user_id: Optional[str] = None, cone: Optional[int] = None
+        self,
+        db_path: str,
+        user_id: Optional[str] = None,
+        cone: Optional[int | str] = None,
     ):
         self.db_path = db_path
         self.user_id = user_id

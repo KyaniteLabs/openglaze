@@ -13,7 +13,7 @@ OpenGlaze is a free, open-source ceramic glaze calculator and self-hosted glaze 
 - Repository: https://github.com/KyaniteLabs/openglaze
 - Website: https://kyanitelabs.github.io/openglaze/
 - Test suite: 139 automated tests (pytest)
-- Current version: 1.1.0
+- Current version: 1.2.0
 
 ## Canonical One-Sentence Description
 

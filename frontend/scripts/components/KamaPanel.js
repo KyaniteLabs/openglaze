@@ -210,11 +210,11 @@ class KamaPanel {
                 .replace(/\*(.*?)\*/g, '<em>$1</em>')
                 .replace(/`([^`]+)`/g, '<code>$1</code>')
                 .replace(/\n/g, '<br>');
-            return typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(raw) : raw;
+            return safeHTML(raw, true);
         }
         if (typeof marked !== 'undefined' && marked.parse) {
             const raw = marked.parse(content, { breaks: true, gfm: true });
-            return typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(raw) : raw;
+            return safeHTML(raw, true);
         }
         // Fallback: bold, italic, line breaks, lists, headers
         const raw = content
@@ -227,7 +227,7 @@ class KamaPanel {
             .replace(/^\d+\. (.*$)/gm, '<span style="margin-left:1em;display:block">$&</span>')
             .replace(/`([^`]+)`/g, '<code style="background:var(--cream);padding:1px 4px;border-radius:3px;font-size:0.9em">$1</code>')
             .replace(/\n/g, '<br>');
-        return typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(raw) : raw;
+        return safeHTML(raw, true);
     }
 
     addLoadingMessage() {
@@ -343,7 +343,7 @@ class KamaPanel {
                                     responseMsg = this.addMessage('assistant', '');
                                     textEl = responseMsg.querySelector('.kama-text');
                                 }
-                                textEl.innerHTML = `<span class="error">${data.content || data.error || 'Unknown error'}</span>`;
+                                textEl.innerHTML = `<span class="error">${escapeHTML(data.content || data.error || 'Unknown error')}</span>`;
                             }
                         } catch (e) {
                             // Ignore parse errors
