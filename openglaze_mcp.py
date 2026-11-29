@@ -90,7 +90,10 @@ TOOLS = {
             "properties": {
                 "recipe": {"type": "string"},
                 "cone": {
-                    "type": ["integer", "string"],
+                    # `anyOf`, string first: a `type` list holding "integer" lets
+                    # a host rewrite "04" to 4 before the server sees it, and
+                    # cone 04 then reads as cone 4.
+                    "anyOf": [{"type": "string"}, {"type": "integer"}],
                     "default": 10,
                     "description": "Firing cone. Use strings like '04' to preserve low-fire cone identity.",
                 },
