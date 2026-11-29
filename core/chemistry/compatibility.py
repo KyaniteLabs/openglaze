@@ -40,7 +40,7 @@ class CompatibilityResult:
     oxide_interactions: List[str] = field(default_factory=list)
     base_umf: Optional[UMFResult] = None
     top_umf: Optional[UMFResult] = None
-    cone: Optional[int] = None
+    cone: Optional[int | str] = None
     test_recommendations: List[str] = field(default_factory=list)
     risk_breakdown: List[Dict[str, str]] = field(default_factory=list)
 
@@ -93,7 +93,7 @@ class CompatibilityAnalyzer:
         top_recipe: Optional[str],
         base_name: str = "",
         top_name: str = "",
-        cone: Optional[int] = None,
+        cone: Optional[int | str] = None,
     ) -> CompatibilityResult:
         """Analyze compatibility between base and top glaze recipes.
 
@@ -165,7 +165,7 @@ class CompatibilityAnalyzer:
         )
 
     @staticmethod
-    def _unparseable_result(base_umf, top_umf, cone: int) -> CompatibilityResult:
+    def _unparseable_result(base_umf, top_umf, cone: int | str) -> CompatibilityResult:
         """Result when neither recipe yields a parseable UMF."""
         return CompatibilityResult(
             success=False,
@@ -226,7 +226,7 @@ class CompatibilityAnalyzer:
         top_umf: UMFResult,
         base_name_lower: str,
         top_name_lower: str,
-        effective_cone: int,
+        effective_cone: int | str,
         warnings: List[str],
     ) -> CompatibilityResult:
         """Weighted four-factor scoring when both recipes parse."""
@@ -289,7 +289,7 @@ class CompatibilityAnalyzer:
         self,
         base_umf: UMFResult,
         top_umf: UMFResult,
-        effective_cone: int,
+        effective_cone: int | str,
         risk_factors: List[str],
         warnings: List[str],
         cte_base,

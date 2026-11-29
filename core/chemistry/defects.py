@@ -10,7 +10,7 @@ Always fire test tiles before production use.
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-from .umf import UMFResult
+from .umf import UMFResult, _cone_threshold_number
 
 
 @dataclass
@@ -77,6 +77,9 @@ class DefectPredictor:
         ratios = umf_result.ratios
         cte = umf_result.thermal_expansion
         cone = umf_result.cone or 10
+        # The cone may be text ("04" is cone 4 spelled low-fire); the rules
+        # below that compare cone numbers read it through the one cone reader.
+        cone_number = _cone_threshold_number(cone)
 
         # Order of the checks defines the order of the reported defect list.
         defects: List[DefectRisk] = []
@@ -84,8 +87,8 @@ class DefectPredictor:
         defects += self._shivering_risks(cte, clay_body_cte)
         defects += self._running_risks(ratios, umf, cone)
         defects += self._crawling_risks(umf)
-        defects += self._surface_and_stiffness_risks(ratios, umf, cone)
-        defects += self._pinholing_and_color_risks(umf, cone)
+        defects += self._surface_and_stiffness_risks(ratios, umf, cone, cone_number)
+        defects += self._pinholing_and_color_risks(umf, cone, cone_number)
 
         return DefectAnalysis(
             success=True,
@@ -277,11 +280,17 @@ class DefectPredictor:
         return []
 
     @staticmethod
-    def _surface_and_stiffness_risks(ratios, umf, cone) -> List[DefectRisk]:
-        """Matte-surface and underfired/stiff appearance risks."""
+    def _surface_and_stiffness_risks(
+        ratios, umf, cone, cone_number
+    ) -> List[DefectRisk]:
+        """Matte-surface and underfired/stiff appearance risks.
+
+        `cone` is spelled in the messages; `cone_number` is what the rules
+        compare (0 for the zero series, 10 when it is not a cone).
+        """
         risks: List[DefectRisk] = []
         sio2_al2o3 = ratios.get("sio2_al2o3", 5.0)
-        if sio2_al2o3 < 4.0 and cone >= 8:
+        if sio2_al2o3 < 4.0 and cone_number >= 8:
             risks.append(
                 DefectRisk(
                     defect="matte_surface",
@@ -323,11 +332,11 @@ class DefectPredictor:
         return risks
 
     @staticmethod
-    def _pinholing_and_color_risks(umf, cone) -> List[DefectRisk]:
+    def _pinholing_and_color_risks(umf, cone, cone_number) -> List[DefectRisk]:
         """Pinholing (carbonate gases) and color-muddiness (Fe/Cu) risks."""
         risks: List[DefectRisk] = []
         cao = umf.get("CaO", 0)
-        if cao > 0.7 and cone <= 6:
+        if cao > 0.7 and cone_number <= 6:
             risks.append(
                 DefectRisk(
                     defect="pinholing",
@@ -373,7 +382,7 @@ class DefectPredictor:
 
 
 def assess_defect_risk(
-    recipe: str, cone: Optional[int] = None, clay_body_cte: Optional[float] = None
+    recipe: str, cone: Optional[int | str] = None, clay_body_cte: Optional[float] = None
 ) -> DefectAnalysis:
     """Assess defect risk factors for a recipe string.
 

@@ -94,7 +94,7 @@ def get_glaze_umf(glaze_id: str):
     """Calculate UMF for a specific glaze by ID or name.
 
     Query params:
-        cone: Target firing cone (e.g., 6, 10). Defaults to 10.
+        cone: Target firing cone (e.g., 6, 10, "04" for low fire). Defaults to 10.
     """
     try:
         from core.chemistry import calculate_umf
@@ -122,9 +122,9 @@ def get_glaze_umf(glaze_id: str):
             }
         )
 
-    # Parse optional cone parameter
+    # The cone passes through as written ("04" stays low fire); blank means none.
     cone_param = request.args.get("cone")
-    cone = int(cone_param) if cone_param and cone_param.isdigit() else None
+    cone = cone_param.strip() if cone_param and cone_param.strip() else None
 
     result = calculate_umf(glaze.recipe, cone=cone)
     response = result.to_dict()
