@@ -1,0 +1,546 @@
+import OpenGlaze.Spec
+
+/-!
+# The theorems
+
+Lean proves the spec (`OpenGlaze.Spec`), not the chemistry. The cone limits and the fallback limits
+are inputs to every theorem here: a theorem says what follows *from* those numbers, never that the
+numbers are right. The Python is tied to the spec only by the differential test in `tests/lean/`,
+which runs both on a seeded grid and reports the seed.
+
+The Python computes in binary64, rounds the unity formula to 4 decimals and compares floats.
+Everything here is exact. Where a recipe sits exactly on a limit the two readings can differ; the
+differential test counts those cases, and the report says so.
+-/
+
+namespace OpenGlaze
+
+/-! ## Helpers over `Q` -/
+
+theorem add_le_add_both {a b c d : Q} (h1 : a ≤ b) (h2 : c ≤ d) : a + c ≤ b + d := by
+  have s1 : a + c ≤ b + c := Q.add_le_add h1 c
+  have s2 : b + c ≤ b + d := by
+    rw [Q.add_comm b c, Q.add_comm b d]
+    exact Q.add_le_add h2 b
+  exact Q.le_trans s1 s2
+
+theorem div_eq_zero_iff {a c : Q} (hc : Q.Pos c) : a / c = 0 ↔ a = 0 := by
+  constructor
+  · intro h
+    have hm := Q.div_mul_cancel (q := c) hc (p := a)
+    rw [h, Q.zero_mul] at hm
+    exact hm.symm
+  · intro h
+    rw [h]
+    exact Q.zero_div hc
+
+/-- Dividing by zero gives zero here (the quotient truncates); the Python returns `None` instead. -/
+theorem divByZero (p : Q) : p / 0 = 0 := rfl
+
+/-- `q - p` is positive when `p < q`. -/
+theorem sub_pos_of_lt {p q : Q} (h : p < q) : 0 < q - p := by
+  have hle := Q.le_of_lt h
+  have hc : q - p + p = q := Q.sub_add_cancel hle
+  rcases Classical.em (0 < q - p) with hp | hcon
+  · exact hp
+  · have h0 : q - p = 0 := Q.le_antisymm (Q.not_lt.mp hcon) (Q.zero_le _)
+    rw [h0, Q.zero_add] at hc
+    rw [hc] at h
+    exact absurd h (Q.lt_irrefl q)
+
+/-! ## 1. The unity formula is scale-invariant -/
+
+/-- Scaling every part by `k` scales the flux total by `k`. -/
+theorem fluxTotal_scale (k : Q) (m : Moles) :
+    fluxTotal (m.map fun e => (e.1, k * e.2)) = k * fluxTotal m := by
+  induction m with
+  | nil => simp [fluxTotal, Q.mul_zero]
+  | cons e t ih =>
+    unfold fluxTotal at ih ⊢
+    simp only [List.map_cons, List.filter_cons]
+    by_cases h : isFlux e.1 = true
+    · rw [ite_eq_left h, ite_eq_left h, List.foldr_cons, List.foldr_cons, ih, Q.mul_add]
+    · rw [ite_eq_right h, ite_eq_right h, ih]
+
+/-- **Theorem 1.** Multiplying every part of a recipe by the same positive number leaves the unity
+formula unchanged. (A factor of 0 is excluded: it would divide 0 by 0.) -/
+theorem unity_scale_invariant (k : Q) (hk : Q.Pos k) (m : Moles) :
+    unity (m.map fun e => (e.1, k * e.2)) = unity m := by
+  unfold unity
+  rw [fluxTotal_scale]
+  by_cases hF : Q.Pos (fluxTotal m)
+  · rw [List.map_map]
+    show List.map (fun a => (a.1, k * a.2 / (k * fluxTotal m))) m
+        = List.map (fun a => (a.1, a.2 / fluxTotal m)) m
+    exact List.map_congr_left fun a _ => congrArg (Prod.mk a.1) (Q.mul_div_mul_cancel hk hF)
+  · have h0 : fluxTotal m = 0 := Q.zero_iff.mpr hF
+    rw [h0, Q.mul_zero, List.map_map]
+    show List.map (fun a => (a.1, k * a.2 / 0)) m = List.map (fun a => (a.1, a.2 / 0)) m
+    exact List.map_congr_left fun a _ => congrArg (Prod.mk a.1) (by rw [divByZero, divByZero])
+
+/-- Filtering and dividing commute. -/
+theorem filter_map_div (F : Q) (m : Moles) :
+    ((m.map fun e => (e.1, e.2 / F)).filter fun e => isFlux e.1).foldr (fun e acc => e.2 + acc) 0
+      = (m.filter fun e => isFlux e.1).foldr (fun e acc => e.2 / F + acc) 0 := by
+  induction m with
+  | nil => rfl
+  | cons e t ih =>
+    simp only [List.map_cons, List.filter_cons]
+    by_cases h : isFlux e.1 = true
+    · rw [ite_eq_left h, ite_eq_left h, List.foldr_cons, List.foldr_cons, ih]
+    · rw [ite_eq_right h, ite_eq_right h, ih]
+
+/-- Division passes out of the flux sum. -/
+theorem foldr_div (c : Q) (hc : Q.Pos c) (l : Moles) :
+    l.foldr (fun e acc => e.2 / c + acc) 0 = l.foldr (fun e acc => e.2 + acc) 0 / c := by
+  induction l with
+  | nil => exact (Q.zero_div hc).symm
+  | cons e t ih => simp only [List.foldr_cons, ih, Q.div_add hc]
+
+/-- The formula is "unity": the flux oxides' values add up to exactly 1 whenever there is flux. -/
+theorem unity_flux_sums_to_one (m : Moles) (hF : Q.Pos (fluxTotal m)) :
+    ((unity m).filter fun e => isFlux e.1).foldr (fun e acc => e.2 + acc) 0 = 1 := by
+  unfold unity
+  rw [filter_map_div (fluxTotal m) m, foldr_div (fluxTotal m) hF]
+  exact Q.div_self hF
+
+/-! ## 2. The limit check -/
+
+/-- **Zero is never flagged.** Line 466's `value > 0` makes exactly 0 `ok` whatever the limits
+say. The spec keeps that as the rule the code applies; whether it is the rule the potter needs is
+Product's call (the card's open question), not something the ceramics data settle. -/
+theorem judge_zero (lo hi : Q) : judge 0 lo hi = Verdict.ok := by
+  have h1 : ¬ (0 < (0:Q) ∧ 0 < lo) := fun h => Q.lt_irrefl 0 h.1
+  have h2 : ¬ hi < (0:Q) := Q.not_lt.mpr (Q.zero_le hi)
+  simp [judge, h1, h2]
+
+/-- Exactly the lower limit is not flagged, on a well-formed row (`lo ≤ hi`). -/
+theorem judge_at_lo (lo hi : Q) (h : lo ≤ hi) : judge lo lo hi = Verdict.ok := by
+  have h1 : ¬ (0 < lo ∧ lo < lo) := fun hh => Q.lt_irrefl lo hh.2
+  have h2 : ¬ hi < lo := Q.not_lt.mpr h
+  simp [judge, h1, h2]
+
+/-- Exactly the upper limit is not flagged. -/
+theorem judge_at_hi (lo hi : Q) (h : lo ≤ hi) : judge hi lo hi = Verdict.ok := by
+  have h1 : ¬ (0 < hi ∧ hi < lo) := fun hh => Q.lt_irrefl lo (Q.lt_of_le_of_lt h hh.2)
+  have h2 : ¬ hi < hi := Q.lt_irrefl hi
+  simp [judge, h1, h2]
+
+/-- Strictly above the upper limit, and only that, is flagged `above`. -/
+theorem judge_above_iff {value lo hi : Q} (h : lo ≤ hi) :
+    judge value lo hi = Verdict.above ↔ hi < value := by
+  unfold judge
+  by_cases h1 : 0 < value ∧ value < lo
+  · rw [ite_eq_left h1]
+    have hle : value ≤ hi := Q.le_trans (Q.le_of_lt h1.2) h
+    simp [Q.not_lt.mpr hle]
+  · rw [ite_eq_right h1]
+    by_cases h2 : hi < value
+    · rw [ite_eq_left h2]; simp [h2]
+    · rw [ite_eq_right h2]; simp [h2]
+
+/-- Strictly between 0 and the lower limit, and only that, is flagged `below`. -/
+theorem judge_below_iff {value lo hi : Q} :
+    judge value lo hi = Verdict.below ↔ 0 < value ∧ value < lo := by
+  unfold judge
+  by_cases h1 : 0 < value ∧ value < lo
+  · rw [ite_eq_left h1]; simp [h1]
+  · rw [ite_eq_right h1]
+    by_cases h2 : hi < value
+    · rw [ite_eq_left h2]; simp [h1]
+    · rw [ite_eq_right h2]; simp [h1]
+
+/-- Everything else is `ok`: at or below the upper limit, and not strictly inside (0, lo). -/
+theorem judge_ok_iff {value lo hi : Q} (h : lo ≤ hi) :
+    judge value lo hi = Verdict.ok ↔ value ≤ hi ∧ ¬ (0 < value ∧ value < lo) := by
+  constructor
+  · intro hv
+    have hna : judge value lo hi ≠ Verdict.above := by rw [hv]; simp
+    have hnb : judge value lo hi ≠ Verdict.below := by rw [hv]; simp
+    exact ⟨Q.not_lt.mp fun hc => hna ((judge_above_iff h).mpr hc),
+      fun hb => hnb (judge_below_iff.mpr hb)⟩
+  · intro hnb_hle
+    have hle := hnb_hle.1
+    have hnb := hnb_hle.2
+    have hna : ¬ hi < value := Q.not_lt.mpr hle
+    unfold judge
+    rw [ite_eq_right hnb, ite_eq_right hna]
+
+/-- Raising an oxide never loses an `above` flag. -/
+theorem judge_above_mono {v v' lo hi : Q} (h : lo ≤ hi) (hle : v ≤ v')
+    (hv : judge v lo hi = Verdict.above) : judge v' lo hi = Verdict.above :=
+  (judge_above_iff h).mpr (Q.lt_of_lt_of_le ((judge_above_iff h).mp hv) hle)
+
+/-- Lowering an oxide keeps a `below` flag, unless it lowers the oxide to exactly 0: zero is
+never flagged (line 466). That is the one way the limit check is not monotone. -/
+theorem judge_below_mono {v v' lo hi : Q} (hle : v ≤ v') (hpos : 0 < v)
+    (hv : judge v' lo hi = Verdict.below) : judge v lo hi = Verdict.below :=
+  have hp := judge_below_iff.mp hv
+  (judge_below_iff).mpr ⟨hpos, Q.lt_of_le_of_lt hle hp.2⟩
+
+/-- The number an oxide is judged on never falls when every raw value rises (KNaO is a sum). -/
+theorem valueOf_mono {vals vals' : String → Q} (h : ∀ o, vals o ≤ vals' o) (o : String) :
+    valueOf vals o ≤ valueOf vals' o := by
+  unfold valueOf
+  split
+  · exact add_le_add_both (h "K2O") (h "Na2O")
+  · exact h o
+
+/-- The loop flags `above` exactly when some row's upper limit is strictly exceeded. -/
+theorem flagRows_above_iff (table : RangeTable) (vals : String → Q)
+    (hwf : ∀ r ∈ table, r.2.lo ≤ r.2.hi) (o : String) :
+    (o, Verdict.above) ∈ flagRows table vals ↔
+      ∃ r : Range, (o, r) ∈ table ∧ r.hi < valueOf vals o := by
+  unfold flagRows
+  constructor
+  · intro hmem
+    obtain ⟨a, hm, heq⟩ := List.mem_map.mp hmem
+    obtain ⟨o', r⟩ := a
+    have ho : o' = o := congrArg Prod.fst heq
+    have hv : judge (valueOf vals o') r.lo r.hi = Verdict.above := congrArg Prod.snd heq
+    rw [ho] at hv
+    exact ⟨r, (by rw [← ho]; exact hm), (judge_above_iff (hwf (o', r) hm)).mp hv⟩
+  · intro h
+    obtain ⟨r, hm, hlt⟩ := h
+    refine List.mem_map.mpr ⟨(o, r), hm, ?_⟩
+    show (o, judge (valueOf vals o) r.lo r.hi) = (o, Verdict.above)
+    rw [(judge_above_iff (hwf (o, r) hm)).mpr hlt]
+
+/-- One extra check never loses its flag when the value rises. -/
+theorem extraFlag_mono {lim v v' : Q} (h : v ≤ v') (h1 : extraFlag lim v = true) :
+    extraFlag lim v' = true := by
+  unfold extraFlag at h1 ⊢
+  exact decide_eq_true (Q.lt_of_lt_of_le (of_decide_eq_true h1) h)
+
+/-- The three extra checks never lose a flag when every value rises. -/
+theorem extraChecks_mono {table : RangeTable} {vals vals' : String → Q} (h : ∀ o, vals o ≤ vals' o)
+    {o : String} (hmem : (o, true) ∈ extraChecks table vals) : (o, true) ∈ extraChecks table vals' := by
+  unfold extraChecks at hmem ⊢
+  simp only [List.mem_cons, List.not_mem_nil, Prod.mk.injEq] at hmem ⊢
+  rcases hmem with ⟨ho, h1⟩ | ⟨ho, h1⟩ | ⟨ho, h1⟩ | hf
+  · exact Or.inl ⟨ho, (extraFlag_mono (h "SiO2") h1.symm).symm⟩
+  · exact Or.inr (Or.inl ⟨ho, (extraFlag_mono (h "Al2O3") h1.symm).symm⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨ho, (extraFlag_mono (h "B2O3") h1.symm).symm⟩))
+  · exact hf.elim
+
+/-- **Theorem 2 (monotonicity, what the potter sees).** When every oxide's value rises, no `above`
+warning is lost from the list shown to the potter. -/
+theorem limitVerdicts_above_mono {table : RangeTable} {vals vals' : String → Q}
+    (hwf : ∀ r ∈ table, r.2.lo ≤ r.2.hi) (h : ∀ o, vals o ≤ vals' o) (o : String)
+    (hmem : (o, Verdict.above) ∈ limitVerdicts table vals) :
+    (o, Verdict.above) ∈ limitVerdicts table vals' := by
+  unfold limitVerdicts at hmem ⊢
+  rcases List.mem_append.mp hmem with hl | hr
+  · obtain ⟨r, hm, hlt⟩ := (flagRows_above_iff table vals hwf o).mp hl
+    exact List.mem_append.mpr (Or.inl ((flagRows_above_iff table vals' hwf o).mpr
+      ⟨r, hm, Q.lt_of_lt_of_le hlt (valueOf_mono h o)⟩))
+  · obtain ⟨⟨o', b⟩, hmem', heq⟩ := List.mem_filterMap.mp hr
+    have hb : b = true := by
+      cases hb : b with
+      | true => rfl
+      | false => rw [hb] at heq; simp at heq
+    rw [hb] at heq
+    rw [ite_eq_left rfl] at heq
+    have ho : o' = o := congrArg Prod.fst (Option.some.inj heq)
+    rw [hb, ho] at hmem'
+    exact List.mem_append.mpr (Or.inr (List.mem_filterMap.mpr
+      ⟨(o, true), extraChecks_mono h hmem', by simp⟩))
+
+/-! ## 3. The deviation -/
+
+/-- **Theorem 3a.** The deviation is never negative. -/
+theorem devBelow_nonneg (value lo : Q) : 0 ≤ devBelow value lo := Q.zero_le _
+theorem devAbove_nonneg (value hi : Q) : 0 ≤ devAbove value hi := Q.zero_le _
+
+/-- **Theorem 3b.** The deviation is 0 on the limit, and 0 for anything on the safe side of it. -/
+theorem devBelow_eq_zero_of_le {value lo : Q} (h : lo ≤ value) : devBelow value lo = 0 := by
+  unfold devBelow
+  by_cases hlo : 0 < lo
+  · rw [ite_eq_left hlo, Q.sub_eq_zero_of_le h, Q.zero_div (Q.pos_iff.mpr hlo)]
+  · rw [ite_eq_right hlo]
+
+theorem devAbove_eq_zero_of_le {value hi : Q} (h : value ≤ hi) : devAbove value hi = 0 := by
+  unfold devAbove
+  by_cases hhi : 0 < hi
+  · rw [ite_eq_left hhi, Q.sub_eq_zero_of_le h, Q.zero_div (Q.pos_iff.mpr hhi)]
+  · rw [ite_eq_right hhi]
+
+/-- A value strictly past its limit has a strictly positive deviation. -/
+theorem devBelow_pos {value lo : Q} (h : value < lo) (hlo : Q.Pos lo) : Q.Pos (devBelow value lo) := by
+  unfold devBelow
+  rw [ite_eq_left (Q.pos_iff.mp hlo)]
+  exact Q.div_pos (Q.pos_iff.mpr (sub_pos_of_lt h)) hlo
+
+theorem devAbove_pos {value hi : Q} (h : hi < value) (hhi : Q.Pos hi) : Q.Pos (devAbove value hi) := by
+  unfold devAbove
+  rw [ite_eq_left (Q.pos_iff.mp hhi)]
+  exact Q.div_pos (Q.pos_iff.mpr (sub_pos_of_lt h)) hhi
+
+/-! ## 4. The overall risk -/
+
+theorem riskScore_pos (l : String) : 1 ≤ riskScore l := by
+  unfold riskScore; split <;> omega
+
+theorem riskScore_le_three (l : String) : riskScore l ≤ 3 := by
+  unfold riskScore; split <;> omega
+
+theorem maxScore_cons (l : String) (ls : List String) :
+    maxScore (l :: ls) = max (riskScore l) (maxScore ls) := rfl
+
+theorem maxScore_le (levels : List String) (s : Nat) (h : ∀ l ∈ levels, riskScore l ≤ s) :
+    maxScore levels ≤ s := by
+  induction levels with
+  | nil => simp [maxScore]
+  | cons l ls ih =>
+    rw [maxScore_cons]
+    have h1 := h l List.mem_cons_self
+    have h2 := ih fun x hx => h x (List.mem_cons_of_mem _ hx)
+    omega
+
+theorem maxScore_ge_mem {levels : List String} {l : String} (h : l ∈ levels) :
+    riskScore l ≤ maxScore levels := by
+  induction levels with
+  | nil => cases h
+  | cons a as ih =>
+    rcases List.mem_cons.mp h with he | hm
+    · rw [he, maxScore_cons]; exact Nat.le_max_left _ _
+    · exact Nat.le_trans (ih hm) (Nat.le_max_right _ _)
+
+theorem maxScore_attained {levels : List String} (hne : levels ≠ []) :
+    ∃ l ∈ levels, riskScore l = maxScore levels := by
+  induction levels with
+  | nil => exact absurd rfl hne
+  | cons a as ih =>
+    cases as with
+    | nil =>
+      refine ⟨a, List.mem_cons_self, ?_⟩
+      rw [maxScore_cons]
+      show riskScore a = max (riskScore a) 0
+      omega
+    | cons b bs =>
+      have h := ih (by simp)
+      cases Nat.lt_or_ge (riskScore a) (maxScore (b :: bs)) with
+      | inl hlt =>
+        obtain ⟨l, hm, heq⟩ := h
+        refine ⟨l, List.mem_cons_of_mem _ hm, ?_⟩
+        rw [maxScore_cons, heq]
+        omega
+      | inr hge =>
+        refine ⟨a, List.mem_cons_self, ?_⟩
+        rw [maxScore_cons]
+        omega
+
+theorem maxScore_pos {levels : List String} (h : levels ≠ []) : 1 ≤ maxScore levels := by
+  cases levels with
+  | nil => exact absurd rfl h
+  | cons l ls =>
+    rw [maxScore_cons]
+    exact Nat.le_trans (riskScore_pos l) (Nat.le_max_left _ _)
+
+theorem levelOfScore_score {n : Nat} (h1 : 1 ≤ n) (h3 : n ≤ 3) : riskScore (levelOfScore n) = n := by
+  have hn : n = 1 ∨ n = 2 ∨ n = 3 := by omega
+  rcases hn with h | h
+  · rw [h]; rfl
+  · rcases h with h | h
+    · rw [h]; rfl
+    · rw [h]; rfl
+
+/-- On a non-empty list the overall risk's score is the highest score present. -/
+theorem overallRisk_score {levels : List String} (h : levels ≠ []) :
+    riskScore (overallRisk levels) = maxScore levels := by
+  cases levels with
+  | nil => exact absurd rfl h
+  | cons l ls =>
+    show riskScore (levelOfScore (maxScore (l :: ls))) = maxScore (l :: ls)
+    exact levelOfScore_score (maxScore_pos (List.cons_ne_nil l ls))
+      (maxScore_le _ _ fun x _ => riskScore_le_three x)
+
+theorem overallRisk_back {levels : List String} (h : levels ≠ []) :
+    levelOfScore (riskScore (overallRisk levels)) = overallRisk levels := by
+  cases levels with
+  | nil => exact absurd rfl h
+  | cons l ls =>
+    show levelOfScore (riskScore (levelOfScore (maxScore (l :: ls)))) = levelOfScore (maxScore (l :: ls))
+    rw [levelOfScore_score (maxScore_pos (List.cons_ne_nil l ls))
+      (maxScore_le _ _ fun x _ => riskScore_le_three x)]
+
+/-- **Theorem 4a.** The overall risk never falls when a defect is added. -/
+theorem overallRisk_mono (d : String) (levels : List String) :
+    riskScore (overallRisk levels) ≤ riskScore (overallRisk (d :: levels)) := by
+  cases levels with
+  | nil =>
+    have h := overallRisk_score (levels := [d]) (List.cons_ne_nil d [])
+    have hp := riskScore_pos d
+    rw [h, maxScore_cons]
+    show (1 : Nat) ≤ max (riskScore d) 0
+    omega
+  | cons l ls =>
+    rw [overallRisk_score (List.cons_ne_nil l ls), overallRisk_score (List.cons_ne_nil d (l :: ls))]
+    simp only [maxScore_cons]
+    omega
+
+/-- **Theorem 4b.** The overall risk is the highest level present, whenever the top level is one
+of the three names. -/
+theorem overallRisk_top {levels : List String} {top : String} (hmem : top ∈ levels)
+    (hcan : top = "low" ∨ top = "medium" ∨ top = "high")
+    (h : ∀ l ∈ levels, riskScore l ≤ riskScore top) : overallRisk levels = top := by
+  have hne : levels ≠ [] := fun hc => absurd (hc ▸ hmem) List.not_mem_nil
+  have hmax : maxScore levels = riskScore top :=
+    Nat.le_antisymm (maxScore_le levels _ h) (maxScore_ge_mem hmem)
+  have hscore := overallRisk_score hne
+  rw [hmax] at hscore
+  rw [← overallRisk_back hne, hscore]
+  rcases hcan with h1 | h2
+  · rw [h1]; rfl
+  · rcases h2 with h2 | h3
+    · rw [h2]; rfl
+    · rw [h3]; rfl
+
+/-- The empty list is "low". -/
+theorem overallRisk_nil : overallRisk [] = "low" := rfl
+
+/-- An unknown level counts as "low". -/
+theorem overallRisk_unknown_is_low (l : String) (h : l ≠ "low" ∧ l ≠ "medium" ∧ l ≠ "high") :
+    overallRisk [l] = "low" := by
+  have hr : riskScore l = 1 := by
+    unfold riskScore
+    split
+    all_goals first | rfl | simp_all
+  show levelOfScore (maxScore [l]) = "low"
+  rw [maxScore_cons, hr]
+  rfl
+
+/-- Case matters: "LOW" is not a level, so it counts as "low" by the unknown rule. -/
+theorem overallRisk_uppercase : overallRisk ["LOW"] = "low" := by decide
+
+/-- The highest present wins. -/
+theorem overallRisk_examples :
+    overallRisk ["high", "low", "medium"] = "high" ∧
+    overallRisk ["low", "medium"] = "medium" ∧
+    overallRisk ["unknown", "medium"] = "medium" ∧
+    overallRisk ["medium", "unknown"] = "medium" := by
+  decide
+
+/-! ## 5. The cone table -/
+
+/-- `Q.mkQ a b ≤ Q.mkQ c d` without evaluating a gcd: a natural-number inequality whenever both
+denominators are non-zero, and the zero cases spelled out. -/
+theorem mkQ_le_mkQ_iff0 (a b c d : Nat) :
+    Q.mkQ a b ≤ Q.mkQ c d ↔ (b = 0 ∨ (d ≠ 0 ∧ a * d ≤ c * b) ∨ (d = 0 ∧ a = 0)) := by
+  by_cases hb : b = 0
+  · subst hb
+    have h0 : Q.mkQ a 0 = 0 := rfl
+    rw [h0]
+    exact ⟨fun _ => Or.inl rfl, fun _ => Q.zero_le _⟩
+  · have hb' : 0 < b := Nat.pos_of_ne_zero hb
+    by_cases hd : d = 0
+    · subst hd
+      have hz : Q.mkQ c 0 = 0 := rfl
+      rw [hz]
+      constructor
+      · intro hle
+        have hzero : Q.mkQ a b = 0 := Q.le_antisymm hle (Q.zero_le _)
+        have hnpos : ¬ Q.Pos (Q.mkQ a b) := Q.zero_iff.mp hzero
+        have hna : ¬ 0 < a := fun hp => hnpos ((Q.pos_mkQ_iff hb).mpr hp)
+        exact Or.inr (Or.inr ⟨rfl, Nat.eq_zero_of_not_pos hna⟩)
+      · rintro (hb0 | ⟨hne, _⟩ | ⟨_, ha⟩)
+        · exact absurd hb0 hb
+        · exact absurd rfl hne
+        · subst ha
+          rw [Q.mkQ_zero hb]
+          exact Q.le_refl 0
+    · have hd' : 0 < d := Nat.pos_of_ne_zero hd
+      rw [Q.mkQ_le_mkQ hb' hd']
+      simp [hb, hd]
+
+/-- Every row of every cone table, and of the default, is well-formed: lower limit ≤ upper limit.
+This is the inequality the theorems above assume, checked for the declared numbers. -/
+theorem tables_wellformed :
+    (∀ e ∈ coneTables, ∀ r ∈ e.2, r.2.lo ≤ r.2.hi) ∧ (∀ r ∈ defaultTable, r.2.lo ≤ r.2.hi) := by
+  set_option maxHeartbeats 2000000 in
+  decide
+
+/-- Every table has at least one row, so `findTable` never answers an empty table. -/
+theorem tables_nonempty : ∀ e ∈ coneTables, ¬ e.2.isEmpty := by decide
+
+/-- A key that is not one of the table's keys finds no row. -/
+theorem findTable_eq_none_of_not_mem {key : Str} (h : key ∉ tableKeys) : findTable key = none := by
+  have hf : List.find? (fun e => decide (e.fst = key)) coneTables = none :=
+    List.find?_eq_none.mpr fun e he hp => h (List.mem_map.mpr ⟨e, he, of_decide_eq_true hp⟩)
+  unfold findTable
+  rw [hf]
+
+/-- If the first candidate key has a row, that row is the answer. -/
+theorem resolveTable_of_head {cone : Str} {k : Str} {rest : List Str} {t : RangeTable}
+    (hc : coneCandidates cone = k :: rest) (hk : findTable k = some t) : resolveTable cone = t := by
+  unfold resolveTable
+  rw [hc, List.findSome?_cons_of_isSome (by rw [hk]; exact Option.isSome_some), hk]
+
+/-- If the first candidate has no row and the second has one, the second is the answer. -/
+theorem resolveTable_of_second {cone k₁ k₂ : Str} {t : RangeTable}
+    (hc : coneCandidates cone = [k₁, k₂]) (h1 : findTable k₁ = none) (h2 : findTable k₂ = some t) :
+    resolveTable cone = t := by
+  unfold resolveTable
+  rw [hc, List.findSome?_cons_of_isNone (by rw [h1]; exact Option.isNone_none),
+    List.findSome?_cons_of_isSome (by rw [h2]; exact Option.isSome_some), h2]
+
+/-- **Theorem 5.** A cone text none of whose candidate keys is in the table gives the default
+ranges, whatever the text says. -/
+theorem resolveTable_default (cone : Str) (h : ∀ k ∈ coneCandidates cone, k ∉ tableKeys) :
+    resolveTable cone = defaultTable := by
+  have hf : List.findSome? findTable (coneCandidates cone) = none :=
+    List.findSome?_eq_none_iff.mpr fun k hk => findTable_eq_none_of_not_mem (h k hk)
+  unfold resolveTable
+  rw [hf]
+
+/-- For a text of digits the candidates are the key as written and, when it differs, the key of
+the number without leading zeros. -/
+theorem coneCandidates_digits (cone : Str) (hd : isDigits (coneRaw cone) = true) :
+    coneCandidates cone =
+      (if coneKeyRaw (coneRaw cone) = coneKeyNat (digitsNat (coneRaw cone)) then
+        [coneKeyRaw (coneRaw cone)]
+      else [coneKeyRaw (coneRaw cone), coneKeyNat (digitsNat (coneRaw cone))]) := by
+  simp only [coneCandidates, hd, ite_true]
+
+/-- **Zero, not ten.** A cone text whose raw digits start with `0` followed by another digit
+reads as cone 0 for the surface thresholds (outside this spec), while its ranges still come
+from the number without the zeros when that cone is in the table. -/
+theorem coneNumber_leading_zero (cone : Str) (c : Char) (cs : List Char)
+    (h : coneRaw cone = '0' :: c :: cs) : coneNumber cone = 0 := by
+  rw [coneNumber, h]
+  rfl
+
+/-- An empty or blank text, or a bare "cone", reads as 10. -/
+theorem coneNumber_blank : coneNumber [] = 10 := by decide
+theorem coneNumber_cone : coneNumber ['c', 'o', 'n', 'e'] = 10 := by decide
+theorem coneNumber_digits : coneNumber ['6'] = 6 := by decide
+theorem coneNumber_pluses : coneNumber ['+', '6'] = 6 := by decide
+theorem coneNumber_word : coneNumber ['c', 'o', 'n', 'e', ' ', '1', '2'] = 12 := by decide
+theorem coneNumber_lower : coneNumber ['C', 'O', 'N', 'E', ' ', '6'] = 6 := by decide
+theorem coneNumber_leading : coneNumber ['0', '1', '0'] = 0 := by decide
+theorem coneNumber_text : coneNumber ['a', 'b', 'c'] = 10 := by decide
+
+/-- The declared table, resolved as the Python resolves it (the differential test checks each
+against `get_limit_formulas` on master 5e327ec3). -/
+theorem resolveTable_examples :
+    resolveTable ['6'] = lookupKey cone6 ∧
+    resolveTable ['C', 'O', 'N', 'E', ' ', '6'] = lookupKey cone6 ∧
+    resolveTable ['0', '6'] = lookupKey cone6 ∧
+    resolveTable ['0', '4'] = lookupKey cone04 ∧
+    resolveTable ['-','6'] = lookupKey cone6 ∧
+    resolveTable [] = lookupKey cone10 ∧
+    resolveTable ['0', '1', '0'] = lookupKey cone10 ∧
+    resolveTable ['4'] = defaultTable ∧
+    resolveTable ['+', '6'] = defaultTable ∧
+    resolveTable ['c', 'o', 'n', 'e', ' ', '1', '2'] = defaultTable ∧
+    resolveTable ['6', '.', '0'] = defaultTable ∧
+    resolveTable ['a', 'b', 'c'] = defaultTable := by
+  decide
+
+/-- The cone-10 row and the default table hold the same entries (in a different order), so the
+blank-text path and the fallback give the potter the same verdicts. -/
+theorem cone10_entries_eq_default :
+    (∀ r ∈ lookupKey cone10, r ∈ defaultTable) ∧ (∀ r ∈ defaultTable, r ∈ lookupKey cone10) := by
+  decide
+
+end OpenGlaze

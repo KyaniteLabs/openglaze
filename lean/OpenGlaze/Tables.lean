@@ -21,12 +21,32 @@ structure Range where
   hi : Q
   deriving Repr, DecidableEq
 
+/-- A cone text or a table key, as Python's `str` sees it: a list of characters. Lean 4.36's
+`String` is byte-array backed and the kernel cannot evaluate computed strings; a `List Char` can,
+so every string operation in the spec is written over this type. -/
+abbrev Str := List Char
+
 /-- One cone row: oxide → range, in the order the Python dict iterates it. -/
 abbrev RangeTable := List (String × Range)
 
+/-- The 12 keys of the data file's `ranges` block, character by character. -/
+def cone04 : Str := ['c', 'o', 'n', 'e', '_', '0', '4']
+def cone02 : Str := ['c', 'o', 'n', 'e', '_', '0', '2']
+def cone1 : Str := ['c', 'o', 'n', 'e', '_', '1']
+def cone2 : Str := ['c', 'o', 'n', 'e', '_', '2']
+def cone3 : Str := ['c', 'o', 'n', 'e', '_', '3']
+def cone5 : Str := ['c', 'o', 'n', 'e', '_', '5']
+def cone6 : Str := ['c', 'o', 'n', 'e', '_', '6']
+def cone7 : Str := ['c', 'o', 'n', 'e', '_', '7']
+def cone8 : Str := ['c', 'o', 'n', 'e', '_', '8']
+def cone9 : Str := ['c', 'o', 'n', 'e', '_', '9']
+def cone10 : Str := ['c', 'o', 'n', 'e', '_', '1', '0']
+def cone11 : Str := ['c', 'o', 'n', 'e', '_', '1', '1']
+
+
 /-- The 12 cone rows, in file order. -/
-def coneTables : List (String × RangeTable) :=
-  [  ("cone_04",
+def coneTables : List (Str × RangeTable) :=
+  [  (cone04,
   [
     ("Al2O3", ⟨Q.mkQ 3 20, Q.mkQ 2 5⟩),
     ("SiO2", ⟨Q.mkQ 2 1, Q.mkQ 4 1⟩),
@@ -38,7 +58,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 1 2⟩)]),
-  ("cone_02",
+  (cone02,
   [
     ("Al2O3", ⟨Q.mkQ 9 50, Q.mkQ 9 20⟩),
     ("SiO2", ⟨Q.mkQ 2 1, Q.mkQ 9 2⟩),
@@ -50,7 +70,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 9 20⟩)]),
-  ("cone_1",
+  (cone1,
   [
     ("Al2O3", ⟨Q.mkQ 1 5, Q.mkQ 9 20⟩),
     ("SiO2", ⟨Q.mkQ 2 1, Q.mkQ 9 2⟩),
@@ -62,7 +82,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 9 20⟩)]),
-  ("cone_2",
+  (cone2,
   [
     ("Al2O3", ⟨Q.mkQ 1 5, Q.mkQ 47 100⟩),
     ("SiO2", ⟨Q.mkQ 11 5, Q.mkQ 23 5⟩),
@@ -74,7 +94,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 21 50⟩)]),
-  ("cone_3",
+  (cone3,
   [
     ("Al2O3", ⟨Q.mkQ 11 50, Q.mkQ 12 25⟩),
     ("SiO2", ⟨Q.mkQ 23 10, Q.mkQ 47 10⟩),
@@ -86,7 +106,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 21 50⟩)]),
-  ("cone_5",
+  (cone5,
   [
     ("Al2O3", ⟨Q.mkQ 6 25, Q.mkQ 49 100⟩),
     ("SiO2", ⟨Q.mkQ 12 5, Q.mkQ 24 5⟩),
@@ -98,7 +118,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 2 5⟩)]),
-  ("cone_6",
+  (cone6,
   [
     ("Al2O3", ⟨Q.mkQ 1 4, Q.mkQ 1 2⟩),
     ("SiO2", ⟨Q.mkQ 5 2, Q.mkQ 5 1⟩),
@@ -110,7 +130,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 2 5⟩)]),
-  ("cone_7",
+  (cone7,
   [
     ("Al2O3", ⟨Q.mkQ 1 4, Q.mkQ 13 25⟩),
     ("SiO2", ⟨Q.mkQ 5 2, Q.mkQ 26 5⟩),
@@ -122,7 +142,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 7 20⟩)]),
-  ("cone_8",
+  (cone8,
   [
     ("Al2O3", ⟨Q.mkQ 1 4, Q.mkQ 11 20⟩),
     ("SiO2", ⟨Q.mkQ 5 2, Q.mkQ 11 2⟩),
@@ -134,7 +154,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩)]),
-  ("cone_9",
+  (cone9,
   [
     ("Al2O3", ⟨Q.mkQ 11 50, Q.mkQ 57 100⟩),
     ("SiO2", ⟨Q.mkQ 5 2, Q.mkQ 57 10⟩),
@@ -146,7 +166,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩)]),
-  ("cone_10",
+  (cone10,
   [
     ("Al2O3", ⟨Q.mkQ 1 5, Q.mkQ 3 5⟩),
     ("SiO2", ⟨Q.mkQ 5 2, Q.mkQ 6 1⟩),
@@ -158,7 +178,7 @@ def coneTables : List (String × RangeTable) :=
     ("BaO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("ZnO", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩)]),
-  ("cone_11",
+  (cone11,
   [
     ("Al2O3", ⟨Q.mkQ 1 5, Q.mkQ 3 5⟩),
     ("SiO2", ⟨Q.mkQ 5 2, Q.mkQ 6 1⟩),
@@ -186,17 +206,17 @@ def defaultTable : RangeTable :=
     ("SiO2", ⟨Q.mkQ 5 2, Q.mkQ 6 1⟩),
     ("B2O3", ⟨Q.mkQ 0 1, Q.mkQ 3 10⟩)]
 
-def tableKeys : List String := coneTables.map (·.1)
+def tableKeys : List Str := coneTables.map (·.1)
 
 /-- `get_limit_formulas` for ONE candidate key: its row if present and usable (non-empty after the
 `min`/`max` filter; every literal row is already filtered), otherwise none. -/
-def findTable (cone : String) : Option RangeTable :=
+def findTable (cone : Str) : Option RangeTable :=
   match coneTables.find? (fun e => decide (e.1 = cone)) with
   | some (_, t) => if t.isEmpty then none else some t
   | none => none
 
 /-- The row the limits are checked against. -/
-def lookupKey (cone : String) : RangeTable :=
+def lookupKey (cone : Str) : RangeTable :=
   match findTable cone with
   | some t => t
   | none => defaultTable
