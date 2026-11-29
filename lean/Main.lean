@@ -12,6 +12,8 @@ stdout, one line per case:
   `flags=-` when nothing is flagged. `ERR` when the line does not parse.
 
 `R lvl=<word> ...` (the overall-risk rule) answers `r=<overall risk>`.
+`U <OXIDE>=<num/den> ...` (the unity formula on a molar list, in input order) answers
+`f=<flux total as num/den> u=<OXIDE>:<num/den>;...`.
 -/
 import OpenGlaze.Spec
 
@@ -63,9 +65,18 @@ def handleRisk (rest : List String) : Option String :=
     | _ => none)
   pure s!"r={overallRisk levels}"
 
+def showQ (q : Q) : String := s!"{q.num}/{q.den}"
+
+def handleUnity (rest : List String) : Option String := do
+  let moles ← pairsOf rest
+  let total := fluxTotal moles
+  let shown := (unity moles).map fun (o, q) => s!"{o}:{showQ q}"
+  pure s!"f={showQ total} u={String.intercalate ";" shown}"
+
 def handle (line : String) : Option String := do
   match line.splitOn " " with
   | "R" :: rest => handleRisk rest
+  | "U" :: rest => handleUnity rest
   | coneField :: rest =>
     let cone := coneOfField coneField
     let kvs ← pairsOf rest
