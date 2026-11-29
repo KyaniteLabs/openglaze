@@ -16,6 +16,13 @@ unity division, rounds to 4 decimals (`umf.py` line 358). It then compares the r
 everything is exact. A recipe that sits on a limit can therefore read differently in the two; the
 differential test counts those cases instead of assuming there are none.
 
+Whether "an oxide at exactly 0 is never flagged" is the *intended* rule is a question this file does not
+answer. The code does it (line 466 guards the lower check with `value > 0`, and 0 is never above an upper
+limit). The data in this repository does not settle whether it should: the data file gives ranges, several
+with a lower limit of 0.0, and says nothing about an oxide that is absent. The spec models the code as
+written. If absence should be flagged, that is Product's ruling; the change goes to the code on its own card
+and this spec follows it.
+
 Texts are `Str` (`List Char`), because the kernel can evaluate a list and cannot evaluate a
 `String`. `lowerAscii` and `isDigitAscii` cover ASCII only; Python's `str.lower()`, `str.isdigit()`
 and `int()` are Unicode-wide, so a cone written in other scripts is outside the model.
@@ -34,8 +41,9 @@ inductive Verdict where
 
 /-- One comparison, `umf.py` lines 466 and 473. Strictly between 0 and the lower limit is `below`;
 strictly above the upper limit is `above`; everything else is `ok`, including exactly 0, exactly the
-lower limit and exactly the upper limit. `lo` and `hi` are inputs: which numbers they are comes from
-the table, not from here. -/
+lower limit and exactly the upper limit. Zero is never flagged: that is what the code does, not a
+claim that it is right (the module header says who rules on it). `lo` and `hi` are inputs: which numbers
+they are comes from the table, not from here. -/
 def judge (value lo hi : Q) : Verdict :=
   if 0 < value ∧ value < lo then Verdict.below
   else if hi < value then Verdict.above
