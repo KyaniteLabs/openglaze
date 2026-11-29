@@ -90,6 +90,7 @@ class Glaze:
             "recipe": self.recipe,
             "catalog_code": self.catalog_code,
             "notes": self.notes,
+            "cone": self.cone,
             "user_id": self.user_id,
         }
         if self.food_safe is not None:
