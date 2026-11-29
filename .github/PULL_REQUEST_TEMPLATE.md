@@ -43,6 +43,7 @@ pytest tests/ -v
 - [ ] My changes generate no new warnings
 - [ ] I have added tests that prove my fix is effective or my feature works
 - [ ] New and existing unit tests pass locally
+- [ ] I have stated how to roll this change back (revert the squash commit, plus any state that needs manual cleanup, or "none")
 
 ## Screenshots (if applicable)
 
