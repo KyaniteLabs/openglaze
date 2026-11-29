@@ -16,6 +16,7 @@ from .materials import (
 from .parser import parse_recipe_string
 from .cones import (
     DEFAULT_LIMITS,
+    LimitsResolution,
     cone_bucket,
     parse_cone,
     resolve_limits,
@@ -143,6 +144,49 @@ def limit_deviations(
     return deviations
 
 
+# An oxide the limits row has no figure for is reported once it reaches this
+# share of the unity formula. 0.05 is Product's proposal, not a measurement: it
+# keeps a feldspar's strontium trace out of the note. The Science Lab may name
+# another figure.
+UNCHECKED_OXIDE_TRACE = 0.05
+
+
+def unchecked_oxides(
+    umf: Dict[str, float], limit_formulas: Dict[str, tuple]
+) -> Dict[str, float]:
+    """Oxides in `umf` the limits row has no figure for, above the trace.
+
+    The alkalis are covered by the combined KNaO row. Every other oxide in
+    the formula above `UNCHECKED_OXIDE_TRACE` is returned, largest first; an
+    oxide the row does have is never returned, whatever its value.
+    """
+    covered = set(limit_formulas)
+    if "KNaO" in covered:
+        covered.update(("K2O", "Na2O"))
+    unchecked = {
+        oxide: value
+        for oxide, value in umf.items()
+        if oxide not in covered and value > UNCHECKED_OXIDE_TRACE
+    }
+    return dict(sorted(unchecked.items(), key=lambda item: -item[1]))
+
+
+def unchecked_note(unchecked: Dict[str, float]) -> Optional[str]:
+    """The sentence that names the oxides the limits check could not judge."""
+    if not unchecked:
+        return None
+    named = [f"{oxide} ({value:.2f})" for oxide, value in unchecked.items()]
+    if len(named) == 1:
+        return (
+            f"{named[0]} is in this glaze but has no row in the limits table, "
+            "so it was not checked."
+        )
+    return (
+        f"{', '.join(named[:-1])} and {named[-1]} are in this glaze but have no "
+        "row in the limits table, so they were not checked."
+    )
+
+
 # Legacy name for backward compatibility
 LIMIT_FORMULAS = _LIMIT_FORMULAS_DEFAULT
 
@@ -166,6 +210,9 @@ class UMFResult:
     cone: Optional[int | str] = None
     cone_note: Optional[str] = None
     limits_source: Optional[str] = None
+    # Oxide -> unity-formula value, for oxides above the trace that the limits
+    # row has no figure for; the limits check did not judge them.
+    unchecked_oxides: Dict[str, float] = field(default_factory=dict)
     confidence: Dict[str, str] = field(default_factory=dict)
     recommendations: List[str] = field(default_factory=list)
 
@@ -186,6 +233,7 @@ class UMFResult:
             "cone": self.cone,
             "cone_note": self.cone_note,
             "limits_source": self.limits_source,
+            "unchecked_oxides": self.unchecked_oxides,
             "confidence": self.confidence,
             "recommendations": self.recommendations,
         }
@@ -284,11 +332,11 @@ class UMFAnalyzer:
         # warnings name the cone by its canonical spelling ("04", "6").
         limits = resolve_limits(parsed_cone, _limit_rows(load_umf_targets()))
         named_cone = parsed_cone.text if parsed_cone is not None else 10
-        limit_warnings = self._check_limits(umf, named_cone, limits.formulas)
+        limit_warnings, unchecked = self._judge_limits(umf, named_cone, limits)
 
         # Step 8: Build confidence and recommendations
         confidence = self._build_confidence(
-            limit_deviations(umf, limits.formulas), surface_confidence
+            limit_deviations(umf, limits.formulas), surface_confidence, bool(unchecked)
         )
         recommendations = self._build_recommendations(
             umf,
@@ -320,6 +368,7 @@ class UMFAnalyzer:
                 cone=effective_cone,
                 cone_note=limits.note,
                 limits_source=limits.source,
+                unchecked_oxides=unchecked,
                 confidence=confidence,
                 recommendations=[
                     f'Materials not found in database: {", ".join(missing_materials)}.',
@@ -344,6 +393,7 @@ class UMFAnalyzer:
             cone=effective_cone,
             cone_note=limits.note,
             limits_source=limits.source,
+            unchecked_oxides=unchecked,
             confidence=confidence,
             recommendations=recommendations,
         )
@@ -486,11 +536,30 @@ class UMFAnalyzer:
 
         return surface, confidence
 
+    def _judge_limits(
+        self, umf: Dict[str, float], cone: int | str, limits: LimitsResolution
+    ) -> Tuple[List[str], Dict[str, float]]:
+        """Range warnings for the row `limits` names, then the oxides with no row.
+
+        Returns the warnings and, apart from them, the oxides above the trace
+        that the row has no figure for. Those are named in the last warning:
+        a verdict that skipped something says so.
+        """
+        warnings = self._check_limits(
+            umf, cone, limits.formulas, limits.range_parts(cone)
+        )
+        unchecked = unchecked_oxides(umf, limits.formulas)
+        note = unchecked_note(unchecked)
+        if note:
+            warnings.append(note)
+        return warnings, unchecked
+
     def _check_limits(
         self,
         umf: Dict[str, float],
         cone: int | str,
         limit_formulas: Optional[Dict[str, tuple]] = None,
+        range_parts: Optional[Tuple[str, str]] = None,
     ) -> List[str]:
         """Check UMF values against cone-specific target formula guidelines.
 
@@ -498,11 +567,14 @@ class UMFAnalyzer:
         not absolute limits. Many successful glazes fall outside these ranges.
 
         `limit_formulas` is the row this cone is judged by; when it is not
-        given, the row is looked up for `cone`.
+        given, the row is looked up for `cone`. `range_parts` is how a
+        sentence names that row when it is a stand-in for the cone (see
+        `LimitsResolution.range_parts`); by default it is the cone's own.
         """
         warnings = []
         if limit_formulas is None:
             limit_formulas = get_limit_formulas(cone)
+        the_range, tail = range_parts or (f"the typical cone {cone} range", "")
 
         # Check individual oxides
         for oxide, (lo, hi) in limit_formulas.items():
@@ -511,14 +583,14 @@ class UMFAnalyzer:
             if value > 0 and value < lo:
                 warnings.append(
                     (
-                        f"{oxide} ({value:.2f}) is below the typical cone {cone} range ({lo}-{hi}). Many glazes "
+                        f"{oxide} ({value:.2f}) is below {the_range} ({lo}-{hi}){tail}. Many glazes "
                         f"work outside these guidelines — this is informational only."
                     )
                 )
             elif value > hi:
                 warnings.append(
                     (
-                        f"{oxide} ({value:.2f}) is above the typical cone {cone} range ({lo}-{hi}). Many classic "
+                        f"{oxide} ({value:.2f}) is above {the_range} ({lo}-{hi}){tail}. Many classic "
                         f"glazes intentionally exceed these ranges — this is informational only."
                     )
                 )
@@ -557,19 +629,23 @@ class UMFAnalyzer:
         return warnings
 
     def _build_confidence(
-        self, deviations: List[float], surface_confidence: str
+        self,
+        deviations: List[float],
+        surface_confidence: str,
+        unchecked: bool = False,
     ) -> Dict[str, str]:
         """Build confidence indicators for each prediction.
 
         `limits` is read from the numbers, never from the warning text: "low"
         when any oxide sits more than 20 % outside its range, "medium" when
-        any oxide is outside, else "high".
+        any oxide is outside or an oxide above the trace has no row to be
+        judged against, else "high".
         """
         confidence = {"surface": surface_confidence}
 
         if any(d > 0.2 for d in deviations):
             confidence["limits"] = "low"
-        elif any(d > 0 for d in deviations):
+        elif any(d > 0 for d in deviations) or unchecked:
             confidence["limits"] = "medium"
         else:
             confidence["limits"] = "high"

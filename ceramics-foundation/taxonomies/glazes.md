@@ -450,7 +450,7 @@
 | 06 | 995°C (1823°F) | 1011°C (1852°F) | Standard bisque firing |
 | 04 | 1060°C (1940°F) | 1070°C (1958°F) | Low-fire glaze temperature |
 | 6 | 1220°C (2228°F) | 1241°C (2266°F) | Mid-range glaze firing |
-| 10 | 1249-1305°C (2284-2381°F) | High-fire reduction glaze, porcelain |
+| 10 | 1282-1303°C (2340-2377°F) | High-fire reduction glaze, porcelain |
 
 **Note:** Temperatures vary by heating rate - slower ramps require lower temperatures due to heatwork (time + temperature)
 

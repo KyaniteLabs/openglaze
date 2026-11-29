@@ -50,7 +50,7 @@
     "5": {"slow_c": 1184, "fast_c": 1205, "use": "Mid-range stoneware"},
     "6": {"slow_c": 1220, "fast_c": 1241, "use": "Mid-range glaze temperature"},
     "8": {"slow_c": 1247, "fast_c": 1269, "use": "High-fire stoneware"},
-    "10": {"slow_c": 1249, "fast_c": 1305, "use": "High-fire reduction, porcelain range"},
+    "10": {"slow_c": 1282, "fast_c": 1303, "use": "High-fire reduction, porcelain range"},
     "notes": "Temperatures vary by heating rate — slower ramps require lower temperatures due to heatwork (time + temperature)"
   }
 }

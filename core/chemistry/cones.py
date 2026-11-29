@@ -84,6 +84,29 @@ class LimitsResolution:
     source: str
     note: Optional[str] = None
 
+    def range_parts(self, cone: Any) -> Tuple[str, str]:
+        """How a limits sentence names this row when it judges `cone`.
+
+        Returns (the range, the tail). A row of the cone's own, and the
+        built-in cone 10 row, read "the typical cone 6 range" with no tail. A
+        stand-in names the row it copies and the cone it stands in for:
+        ("the cone 04 range", ", used for cone 05"), or
+        ("the midpoint of the cone 3 and cone 5 ranges", ", used for cone 4").
+        """
+        for prefix in ("midpoint:", "clamp:"):
+            if self.source.startswith(prefix):
+                rows = self.source[len(prefix) :].split("+")
+                named = " and ".join(
+                    f"cone {key.removeprefix('cone_')}" for key in rows
+                )
+                the_range = (
+                    f"the midpoint of the {named} ranges"
+                    if prefix == "midpoint:"
+                    else f"the {named} range"
+                )
+                return the_range, f", used for cone {cone}"
+        return f"the typical cone {cone} range", ""
+
 
 def _cone(series: str, number: int, half: bool = False) -> Optional[Cone]:
     """A cone of `series`, or None when the series has no such cone."""

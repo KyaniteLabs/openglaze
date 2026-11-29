@@ -18,7 +18,7 @@
     "7": { "slow_ramp_c": 1237, "slow_ramp_f": 2259, "fast_ramp_c": 1255, "fast_ramp_f": 2291, "type": "mid_range", "typical_use": null },
     "8": { "slow_ramp_c": 1247, "slow_ramp_f": 2277, "fast_ramp_c": 1269, "fast_ramp_f": 2316, "type": "high_fire", "typical_use": null },
     "9": { "slow_ramp_c": 1257, "slow_ramp_f": 2295, "fast_ramp_c": 1278, "fast_ramp_f": 2332, "type": "high_fire", "typical_use": null },
-    "10": { "slow_ramp_c": 1249, "slow_ramp_f": 2284, "fast_ramp_c": 1305, "fast_ramp_f": 2381, "type": "high_fire", "typical_use": "stoneware, porcelain" }
+    "10": { "slow_ramp_c": 1282, "slow_ramp_f": 2340, "fast_ramp_c": 1303, "fast_ramp_f": 2377, "type": "high_fire", "typical_use": "stoneware, porcelain" }
   },
   "atmosphere_effects": {
     "oxidation": { "description": "Complete combustion, oxygen freely available", "iron_color": "amber/tan/rust", "copper_color": "green", "predictability": "high" },
