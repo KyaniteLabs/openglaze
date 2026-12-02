@@ -137,6 +137,9 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: var(--space-4);
+    /* Grid child in .canvas: allow it to shrink below its content width so the
+       320px/400%-zoom reflow probes stay inside the viewport. */
+    min-width: 0;
 }
 
 .pt-header {
@@ -189,6 +192,7 @@
     padding: var(--space-3);
     background: var(--cream);
     border-radius: var(--radius-sm);
+    min-width: 0;
 }
 
 .pt-stat-value {
@@ -233,5 +237,13 @@
 .pt-stage-count {
     font-weight: 600;
     color: var(--text-secondary);
+}
+
+/* Narrow viewports: four stat cards can't share one row without overflowing
+   the 320px viewport (reflow320/zoom400 ship-gate probes). */
+@media (max-width: 640px) {
+    .pt-stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
 }
 

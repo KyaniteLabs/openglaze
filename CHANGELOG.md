@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The Progress sidebar destination now renders its own Progress Dashboard
+  (progress bar, tested/total counts, stage breakdown) instead of leaving the
+  previous view's content on screen; `switchView()` handles `progress`, the
+  dashboard reads `/api/progress` through the API client so the simple-auth
+  token is sent, and a fetch that resolves after navigation no longer throws.
+  Stage rows are built as DOM nodes (keys stay inert text), and the
+  service-worker cache is bumped to `openglaze-v5` so returning visitors on
+  the previous cache receive the fix.
+
 ## [1.2.0] - 2026-11-29
 
 ### Security
