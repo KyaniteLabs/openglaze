@@ -20,6 +20,7 @@ let baseAutocomplete = null;
 let topAutocomplete = null;
 let studioPanel = null;
 let progressTracker = null;
+let predictionMarket = null;
 let glazeTips = null;
 
 // Escape a value for insertion into HTML as text or inside a quoted attribute
@@ -195,6 +196,14 @@ function switchView(view) {
         item.classList.toggle('active', item.dataset.view === view)
     })
 
+    if (view !== 'studio' && studioPanel) {
+        studioPanel.destroy()
+        studioPanel = null
+    }
+    if (view !== 'predictions') {
+        predictionMarket = null
+    }
+
     // Handle different views
     if (view === 'canvas') {
         renderCombinations()
@@ -213,6 +222,9 @@ function switchView(view) {
         if (glazeTips) glazeTips.hide()
     } else if (view === 'progress') {
         renderProgressView()
+        if (glazeTips) glazeTips.hide()
+    } else if (view === 'predictions') {
+        renderPredictionsView()
         if (glazeTips) glazeTips.hide()
     } else if (view === 'tips') {
         if (glazeTips) glazeTips.show()
@@ -380,6 +392,16 @@ function renderProgressView() {
     emptyState.style.display = 'none'
 
     progressTracker = new ProgressTracker(canvas)
+}
+
+function renderPredictionsView() {
+    const canvas = document.getElementById('canvas')
+    const emptyState = document.getElementById('empty-state')
+
+    canvas.innerHTML = ''
+    emptyState.style.display = 'none'
+
+    predictionMarket = new PredictionMarket(canvas)
 }
 
 function filterByStage(stage) {

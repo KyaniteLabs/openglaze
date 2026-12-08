@@ -4,6 +4,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: var(--space-4);
+    min-width: 0;
 }
 
 .pred-header {
@@ -142,6 +143,7 @@
 .pred-leaderboard-section {
     border-top: 1px solid var(--border);
     padding-top: var(--space-4);
+    overflow-x: auto;
 }
 
 /* Leaderboard Widget */

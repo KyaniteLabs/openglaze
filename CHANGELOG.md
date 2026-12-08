@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- The Predictions sidebar destination now renders the Prediction Market panel
+  instead of leaving previous Studio content visible; `switchView()` handles
+  `predictions`, tears down any active Studio panel when leaving Studio, resets
+  stale Predictions state on re-entry, routes Prediction Market requests through
+  the API client so the simple-auth token is sent and the leaderboard loads on
+  mount, guards async updates against detached panels, and bumps the
+  service-worker cache to `openglaze-v7`.
 - Tertiary text (placeholder lines, field labels, hints and table headers drawn
   in the app's lightest grey) now meets WCAG 2.2 AA. The shared grey was
   2.39-2.78:1 on the page's white and warm-tinted surfaces; it is now
