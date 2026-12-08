@@ -49,10 +49,11 @@ def judge (value lo hi : Q) : Verdict :=
   else if hi < value then Verdict.above
   else Verdict.ok
 
-/-- The number an oxide is judged on (lines 460-464): KNaO is the sum of the two alkalis; a missing
-oxide reads as 0. -/
+/-- The number an oxide is judged on (`umf.py` `_checked_value`, lines 114-123): `KNaO` is the
+sum of the two alkalis rounded to 4 decimals (`round(K2O + Na2O, 4)`); every other oxide is read
+directly; a missing oxide reads as 0. -/
 def valueOf (vals : String → Q) : String → Q
-  | "KNaO" => vals "K2O" + vals "Na2O"
+  | "KNaO" => Q.round4 (vals "K2O" + vals "Na2O")
   | oxide => vals oxide
 
 /-- The loop over the table's rows (lines 459-479), in table order. -/

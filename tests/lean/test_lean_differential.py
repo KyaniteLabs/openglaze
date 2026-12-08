@@ -142,9 +142,7 @@ def python_limit(table, oxide, kind):
     return lo if kind == "below" else hi
 
 
-def exact_limit(cone, oxide, kind):
-    """The same limit as the exact decimal the Lean table holds."""
-    name = EXTRA_CHECKS.get(oxide, (oxide, None))[0]
+def _exact_rows():
     raw_ranges = json.loads(DATA.read_text(), parse_float=Fraction)["ranges"]
     exact_rows = {}
     for key, cone_ranges in raw_ranges.items():
@@ -155,11 +153,20 @@ def exact_limit(cone, oxide, kind):
         }
         if formulas:
             exact_rows[key] = formulas
-    resolved = resolve_limits(parse_cone(cone), exact_rows).formulas
+    return exact_rows
+
+
+def exact_limit(cone, oxide, kind):
+    """The same limit as the exact decimal the Lean table holds."""
+    name = EXTRA_CHECKS.get(oxide, (oxide, None))[0]
+    parsed = parse_cone(cone)
+    resolved = resolve_limits(parsed, _exact_rows()).formulas
     if name in resolved:
         lo, hi = resolved[name]
+        if parsed is None:  # DEFAULT_LIMITS stores floats; convert via decimal text
+            lo, hi = Fraction(repr(lo)), Fraction(repr(hi))
     else:
-        lo, hi = Fraction(0), Fraction(str(EXTRA_CHECKS[oxide][1]))
+        lo, hi = Fraction(0), Fraction(repr(EXTRA_CHECKS[oxide][1]))
     return lo if kind == "below" else hi
 
 
@@ -214,16 +221,84 @@ def report():
 
 def test_cone_texts_pick_the_same_table_and_order():
     probe = {o: 9.0 for o in get_limit_formulas(6) if o != "KNaO"}  # above every limit
+    exact_rows = _exact_rows()
     outs = lean([case_line(c, probe) for c in CONE_TEXTS])
     for cone, out in zip(CONE_TEXTS, outs):
         number, table, flags = parse_case(out)
         rows = list(get_limit_formulas(cone))  # the Python's row order for this table
+        expected_source = resolve_limits(parse_cone(cone), exact_rows).source
         assert number == _cone_threshold_number(cone), (cone, out)
+        assert table == expected_source, (cone, table, expected_source)
         assert flags == [(o, "above") for o in rows] + [
             (o, "above") for o in EXTRA_CHECKS
         ], out
         assert table != "other", out
         COUNTS["cone_texts"] += 1
+
+
+def test_cone_edge_spellings_and_half_cones():
+    edge_cones = [
+        "0",
+        "00",
+        "004",
+        "022",
+        "023",
+        "42",
+        "43",
+        "#4",
+        "cone",
+        "cone -6",
+        "5.5",
+        "05.5",
+        "5 1/2",
+        "05 1/2",
+        "07",
+        "11.5",
+        "12.5",
+    ]
+    probe = {o: 9.0 for o in get_limit_formulas(6) if o != "KNaO"}
+    exact_rows = _exact_rows()
+    outs = lean([case_line(c, probe) for c in edge_cones])
+    for cone, out in zip(edge_cones, outs):
+        number, table, flags = parse_case(out)
+        rows = list(get_limit_formulas(cone))
+        expected_source = resolve_limits(parse_cone(cone), exact_rows).source
+        assert number == _cone_threshold_number(cone), (cone, out)
+        assert table == expected_source, (cone, table, expected_source)
+        assert flags == [(o, "above") for o in rows] + [
+            (o, "above") for o in EXTRA_CHECKS
+        ], out
+
+
+def test_knao_rounding_and_alkali_edges():
+    base = {
+        o: (lo + hi) / 2
+        for o, (lo, hi) in get_limit_formulas("6").items()
+        if o != "KNaO"
+    }
+    cases = [
+        # Rounding step edges around 0, 0.1, and 0.5 (binary64 values)
+        (0.0, 0.0),
+        (5e-324, 0.0),
+        (4e-5, 0.0),
+        (5e-5, 0.0),
+        (6e-5, 0.0),
+        (0.09994, 0.0),
+        (0.09995, 0.0),
+        (0.09996, 0.0),
+        (0.1, 0.0),
+        (0.5, 0.0),
+        (0.50004, 0.0),
+        (0.50005, 0.0),
+        (0.50006, 0.0),
+        (0.25, 0.25),
+        (0.25, 0.25006),
+    ]
+    # All 1,001 four-decimal splits of 0.1 (Product #15597)
+    cases.extend((i / 10000, (1000 - i) / 10000) for i in range(1001))
+    queue = [("6", {**base, "K2O": k, "Na2O": na}) for k, na in cases]
+    lines = [case_line(c, umf) for c, umf in queue]
+    judge(queue, lean(lines))
 
 
 def test_every_limit_row_at_its_boundaries():

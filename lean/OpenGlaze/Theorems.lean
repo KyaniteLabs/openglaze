@@ -178,13 +178,45 @@ theorem judge_below_mono {v v' lo hi : Q} (hle : v ≤ v') (hpos : 0 < v)
   have hp := judge_below_iff.mp hv
   (judge_below_iff).mpr ⟨hpos, Q.lt_of_le_of_lt hle hp.2⟩
 
-/-- The number an oxide is judged on never falls when every raw value rises (KNaO is a sum). -/
+/-- The number an oxide is judged on never falls when every raw value rises (KNaO sums the two
+alkalis and rounds monotonically to 4 decimals). -/
 theorem valueOf_mono {vals vals' : String → Q} (h : ∀ o, vals o ≤ vals' o) (o : String) :
     valueOf vals o ≤ valueOf vals' o := by
   unfold valueOf
   split
-  · exact add_le_add_both (h "K2O") (h "Na2O")
+  · exact Q.round4_mono (add_le_add_both (h "K2O") (h "Na2O"))
   · exact h o
+
+/-- `KNaO` is evaluated within `1/20000` (half a 4-decimal unit) of the unrounded sum `K2O + Na2O`. -/
+theorem valueOf_knao_step_bound (vals : String → Q) :
+    valueOf vals "KNaO" ≤ vals "K2O" + vals "Na2O" + Q.mkQ 1 20000 ∧
+    vals "K2O" + vals "Na2O" ≤ valueOf vals "KNaO" + Q.mkQ 1 20000 :=
+  Q.round4_step_bound (vals "K2O" + vals "Na2O")
+
+/-- Product's combined-alkali split (`0.01 + 0.09`): rounding to 4 decimals yields exact `0.1`,
+so the lower-limit check at `0.1` is `ok`. -/
+theorem knao_split_01 (vals : String → Q)
+    (hk : vals "K2O" = Q.mkQ 1 100) (hna : vals "Na2O" = Q.mkQ 9 100) :
+    valueOf vals "KNaO" = Q.mkQ 1 10 ∧
+    judge (valueOf vals "KNaO") (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok := by
+  unfold valueOf
+  rw [hk, hna]
+  show Q.round4 (Q.mkQ 1 100 + Q.mkQ 9 100) = Q.mkQ 1 10 ∧
+    judge (Q.round4 (Q.mkQ 1 100 + Q.mkQ 9 100)) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok
+  decide
+
+/-- Rounding-step edge behaviour around `0`, `0.1`, and `0.5` (`1/20000` half-steps, ties to even). -/
+theorem knao_rounding_edges :
+    judge (Q.round4 (Q.mkQ 1 40000)) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok ∧
+    judge (Q.round4 (Q.mkQ 1 20000)) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok ∧
+    judge (Q.round4 (Q.mkQ 1 10000)) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.below ∧
+    judge (Q.round4 (Q.mkQ 1998 20000)) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.below ∧
+    judge (Q.round4 (Q.mkQ 1999 20000)) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok ∧
+    judge (Q.round4 (Q.mkQ 1 10)) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok ∧
+    judge (Q.round4 (Q.mkQ 1 2)) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok ∧
+    judge (Q.round4 (Q.mkQ 10001 20000)) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok ∧
+    judge (Q.round4 (Q.mkQ 10002 20000)) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.above := by
+  decide
 
 /-- The loop flags `above` exactly when some row's upper limit is strictly exceeded. -/
 theorem flagRows_above_iff (table : RangeTable) (vals : String → Q)
