@@ -44,11 +44,10 @@ from pathlib import Path
 import pytest
 
 from core.chemistry import umf as U
+from core.chemistry.cones import parse_cone, resolve_limits
 from core.chemistry.defects import DefectPredictor, DefectRisk
 from core.chemistry.materials import FLUX_OXIDES, get_all_materials
 from core.chemistry.umf import (
-    _LIMIT_FORMULAS_DEFAULT,
-    _cone_key_candidates,
     _cone_threshold_number,
     get_limit_formulas,
 )
@@ -146,14 +145,22 @@ def python_limit(table, oxide, kind):
 def exact_limit(cone, oxide, kind):
     """The same limit as the exact decimal the Lean table holds."""
     name = EXTRA_CHECKS.get(oxide, (oxide, None))[0]
-    ranges = json.loads(DATA.read_text(), parse_float=Fraction)["ranges"]
-    for key in _cone_key_candidates(cone):
-        if key in ranges and name in ranges[key]:
-            return Fraction(ranges[key][name]["min" if kind == "below" else "max"])
-    lo, hi = _LIMIT_FORMULAS_DEFAULT.get(
-        name, (0.0, EXTRA_CHECKS.get(oxide, (0, 0.0))[1])
-    )
-    return Fraction(repr(lo if kind == "below" else hi))
+    raw_ranges = json.loads(DATA.read_text(), parse_float=Fraction)["ranges"]
+    exact_rows = {}
+    for key, cone_ranges in raw_ranges.items():
+        formulas = {
+            ox: (Fraction(bounds["min"]), Fraction(bounds["max"]))
+            for ox, bounds in cone_ranges.items()
+            if isinstance(bounds, dict) and "min" in bounds and "max" in bounds
+        }
+        if formulas:
+            exact_rows[key] = formulas
+    resolved = resolve_limits(parse_cone(cone), exact_rows).formulas
+    if name in resolved:
+        lo, hi = resolved[name]
+    else:
+        lo, hi = Fraction(0), Fraction(str(EXTRA_CHECKS[oxide][1]))
+    return lo if kind == "below" else hi
 
 
 def in_gap(value, limit_float, limit_exact, kind):

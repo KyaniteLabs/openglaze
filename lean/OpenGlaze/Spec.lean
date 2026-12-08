@@ -269,10 +269,98 @@ def coneNumber (cone : Str) : Nat :=
     | .zero => 0
     | .regular => c.number
 
-/-- `get_limit_formulas(cone)`: look up the canonical cone key, or fall back to `defaultTable`. -/
-def resolveTable (cone : Str) : RangeTable :=
-  match (coneCandidates cone).findSome? findTable with
-  | some table => table
-  | none => defaultTable
+/-- The whole cone next cooler than `c` in Orton order, if the series has one (`cones.py` lines 194-200). -/
+def coolerNeighbour (c : Cone) : Option Cone :=
+  match c.series with
+  | .zero => mkCone .zero (c.number + 1) false
+  | .regular =>
+    if c.half then mkCone .regular c.number false
+    else match mkCone .regular (c.number - 1) false with
+      | some c' => some c'
+      | none => mkCone .zero 1 false
+
+/-- The whole cone next hotter than `c` in Orton order, if the series has one (`cones.py` lines 203-209). -/
+def hotterNeighbour (c : Cone) : Option Cone :=
+  match c.series with
+  | .zero =>
+    if c.half then mkCone .zero c.number false
+    else match mkCone .zero (c.number - 1) false with
+      | some c' => some c'
+      | none => mkCone .regular 1 false
+  | .regular => mkCone .regular (c.number + 1) false
+
+/-- Nearest cooler whole cone with a row in `coneTables` (`fuel = 65` covers all 64 Orton whole cones). -/
+def bracketCooler : Nat → Cone → Option (Cone × RangeTable)
+  | 0, _ => none
+  | fuel + 1, c =>
+    match coolerNeighbour c with
+    | none => none
+    | some cl =>
+      match findTable (coneKey cl) with
+      | some t => some (cl, t)
+      | none => bracketCooler fuel cl
+
+/-- Nearest hotter whole cone with a row in `coneTables`. -/
+def bracketHotter : Nat → Cone → Option (Cone × RangeTable)
+  | 0, _ => none
+  | fuel + 1, c =>
+    match hotterNeighbour c with
+    | none => none
+    | some ht =>
+      match findTable (coneKey ht) with
+      | some t => some (ht, t)
+      | none => bracketHotter fuel ht
+
+def lookupRow (row : RangeTable) (oxide : String) : Option Range :=
+  (row.find? fun e => decide (e.1 = oxide)).map (·.2)
+
+/-- Per-oxide midpoint of `coolerRow` and `hotterRow`, rounded to 4 decimals (`cones.py` lines 226-240). -/
+def midpoint (coolerRow hotterRow : RangeTable) : RangeTable :=
+  let left := coolerRow.map fun (ox, r) =>
+    match lookupRow hotterRow ox with
+    | some r2 => (ox, ⟨Q.round4 ((r.lo + r2.lo) / 2), Q.round4 ((r.hi + r2.hi) / 2)⟩)
+    | none => (ox, r)
+  let right := hotterRow.filter fun (ox, _) => (lookupRow coolerRow ox).isNone
+  left ++ right
+
+/-- The limits row a cone is judged against and its source label (`cones.LimitsResolution`). -/
+structure LimitsResolution where
+  table : RangeTable
+  source : String
+  deriving Repr, DecidableEq
+
+/-- `_resolve_whole` (`cones.py` lines 279-298): own row, else midpoint of bracketing rows, else end row. -/
+def resolveWhole (c : Cone) : LimitsResolution :=
+  match findTable (coneKey c) with
+  | some t => ⟨t, String.ofList (coneKey c)⟩
+  | none =>
+    match bracketCooler 65 c, bracketHotter 65 c with
+    | some (cl, t1), some (ht, t2) =>
+      ⟨midpoint t1 t2, s!"midpoint:{String.ofList (coneKey cl)}+{String.ofList (coneKey ht)}"⟩
+    | some (cl, t1), none =>
+      ⟨t1, s!"clamp:{String.ofList (coneKey cl)}"⟩
+    | none, some (ht, t2) =>
+      ⟨t2, s!"clamp:{String.ofList (coneKey ht)}"⟩
+    | none, none => ⟨defaultTable, "default:cone_10"⟩
+
+/-- `resolve_limits` (`cones.py` lines 301-322): invalid cone gives `default:cone_10`; whole cone uses
+`resolveWhole`; half cone interpolates its two whole neighbours or keeps their shared clamp. -/
+def resolveLimits (cone : Str) : LimitsResolution :=
+  match parseCone cone with
+  | none => ⟨defaultTable, "default:cone_10"⟩
+  | some c =>
+    if !c.half then resolveWhole c
+    else
+      match coolerNeighbour c, hotterNeighbour c with
+      | some cl, some ht =>
+        let below := resolveWhole cl
+        let above := resolveWhole ht
+        if below.source = above.source then below
+        else ⟨midpoint below.table above.table,
+          s!"midpoint:{String.ofList (coneKey cl)}+{String.ofList (coneKey ht)}"⟩
+      | _, _ => ⟨defaultTable, "default:cone_10"⟩
+
+/-- `get_limit_formulas(cone)`: the resolved limits table. -/
+def resolveTable (cone : Str) : RangeTable := (resolveLimits cone).table
 
 end OpenGlaze

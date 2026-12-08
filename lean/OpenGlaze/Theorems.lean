@@ -470,28 +470,187 @@ theorem findTable_eq_none_of_not_mem {key : Str} (h : key ∉ tableKeys) : findT
   unfold findTable
   rw [hf]
 
-/-- If the first candidate key has a row, that row is the answer. -/
-theorem resolveTable_of_head {cone : Str} {k : Str} {rest : List Str} {t : RangeTable}
-    (hc : coneCandidates cone = k :: rest) (hk : findTable k = some t) : resolveTable cone = t := by
-  unfold resolveTable
-  rw [hc, List.findSome?_cons_of_isSome (by rw [hk]; exact Option.isSome_some), hk]
+/-- Any table returned by `findTable` is well-formed (`lo ≤ hi`). -/
+theorem findTable_wellformed {key : Str} {t : RangeTable} (h : findTable key = some t) :
+    ∀ r ∈ t, r.2.lo ≤ r.2.hi := by
+  unfold findTable at h
+  cases hf : List.find? (fun e => decide (e.1 = key)) coneTables with
+  | none => rw [hf] at h; cases h
+  | some e =>
+    rw [hf] at h
+    dsimp only at h
+    split at h
+    · cases h
+    · have ht := Option.some.inj h
+      subst ht
+      have hmem := List.mem_of_find?_eq_some hf
+      exact tables_wellformed.1 e hmem
 
-/-- If the first candidate has no row and the second has one, the second is the answer. -/
-theorem resolveTable_of_second {cone k₁ k₂ : Str} {t : RangeTable}
-    (hc : coneCandidates cone = [k₁, k₂]) (h1 : findTable k₁ = none) (h2 : findTable k₂ = some t) :
-    resolveTable cone = t := by
-  unfold resolveTable
-  rw [hc, List.findSome?_cons_of_isNone (by rw [h1]; exact Option.isNone_none),
-    List.findSome?_cons_of_isSome (by rw [h2]; exact Option.isSome_some), h2]
+/-- Helper: `bracketCooler` only returns a well-formed table from `coneTables`. -/
+theorem bracketCooler_wellformed : ∀ (fuel : Nat) (c : Cone) (cl : Cone) (t : RangeTable),
+    bracketCooler fuel c = some (cl, t) → ∀ r ∈ t, r.2.lo ≤ r.2.hi
+  | 0, _, _, _, h => by cases h
+  | fuel + 1, c, cl, t, h => by
+    unfold bracketCooler at h
+    cases hc : coolerNeighbour c with
+    | none => rw [hc] at h; cases h
+    | some c' =>
+      rw [hc] at h; dsimp only at h
+      cases hf : findTable (coneKey c') with
+      | some t' =>
+        rw [hf] at h; dsimp only at h
+        have heq := Prod.mk.inj (Option.some.inj h)
+        rw [← heq.2]
+        exact findTable_wellformed hf
+      | none =>
+        rw [hf] at h; dsimp only at h
+        exact bracketCooler_wellformed fuel c' cl t h
 
-/-- **Theorem 5.** A cone text none of whose candidate keys is in the table gives the default
-ranges, whatever the text says. -/
-theorem resolveTable_default (cone : Str) (h : ∀ k ∈ coneCandidates cone, k ∉ tableKeys) :
-    resolveTable cone = defaultTable := by
-  have hf : List.findSome? findTable (coneCandidates cone) = none :=
-    List.findSome?_eq_none_iff.mpr fun k hk => findTable_eq_none_of_not_mem (h k hk)
-  unfold resolveTable
+/-- Helper: `bracketHotter` only returns a well-formed table from `coneTables`. -/
+theorem bracketHotter_wellformed : ∀ (fuel : Nat) (c : Cone) (ht : Cone) (t : RangeTable),
+    bracketHotter fuel c = some (ht, t) → ∀ r ∈ t, r.2.lo ≤ r.2.hi
+  | 0, _, _, _, h => by cases h
+  | fuel + 1, c, ht, t, h => by
+    unfold bracketHotter at h
+    cases hh : hotterNeighbour c with
+    | none => rw [hh] at h; cases h
+    | some c' =>
+      rw [hh] at h; dsimp only at h
+      cases hf : findTable (coneKey c') with
+      | some t' =>
+        rw [hf] at h; dsimp only at h
+        have heq := Prod.mk.inj (Option.some.inj h)
+        rw [← heq.2]
+        exact findTable_wellformed hf
+      | none =>
+        rw [hf] at h; dsimp only at h
+        exact bracketHotter_wellformed fuel c' ht t h
+
+private theorem div_two_le_div_two {a b : Q} (h : a ≤ b) : a / 2 ≤ b / 2 := by
+  rw [Q.div_def, Q.div_def]
+  have h2n : (2 : Q).num = 2 := rfl
+  have h2d : (2 : Q).den = 1 := rfl
+  rw [h2n, h2d]
+  refine (Q.mkQ_le_mkQ (Q.mul_pos' a.den_pos (by decide)) (Q.mul_pos' b.den_pos (by decide))).2 ?_
+  have hab : a.num * b.den ≤ b.num * a.den := h
+  calc (a.num * 1) * (b.den * 2) = (a.num * b.den) * 2 := by ac_rfl
+    _ ≤ (b.num * a.den) * 2 := Nat.mul_le_mul_right 2 hab
+    _ = (b.num * 1) * (a.den * 2) := by ac_rfl
+
+private theorem lookupRow_wellformed {row : RangeTable} (hwf : ∀ r ∈ row, r.2.lo ≤ r.2.hi)
+    {ox : String} {rng : Range} (h : lookupRow row ox = some rng) : rng.lo ≤ rng.hi := by
+  unfold lookupRow at h
+  cases hf : List.find? (fun e => decide (e.1 = ox)) row with
+  | none => rw [hf] at h; cases h
+  | some e =>
+    rw [hf] at h
+    have heq := Option.some.inj h
+    rw [← heq]
+    exact hwf e (List.mem_of_find?_eq_some hf)
+
+/-- The rounded midpoint of two well-formed rows is well-formed (`lo ≤ hi` for every oxide). -/
+theorem midpoint_wellformed {t1 t2 : RangeTable}
+    (h1 : ∀ r ∈ t1, r.2.lo ≤ r.2.hi) (h2 : ∀ r ∈ t2, r.2.lo ≤ r.2.hi) :
+    ∀ r ∈ midpoint t1 t2, r.2.lo ≤ r.2.hi := by
+  intro r hr
+  unfold midpoint at hr
+  rcases List.mem_append.mp hr with hl | hrt
+  · obtain ⟨⟨ox, r1⟩, hm1, heq⟩ := List.mem_map.mp hl
+    have hwf1 := h1 (ox, r1) hm1
+    dsimp only at heq
+    cases hlu : lookupRow t2 ox with
+    | none =>
+      rw [hlu] at heq; subst heq; exact hwf1
+    | some r2 =>
+      rw [hlu] at heq; subst heq
+      have hwf2 := lookupRow_wellformed h2 hlu
+      exact Q.round4_mono (div_two_le_div_two (add_le_add_both hwf1 hwf2))
+  · exact h2 r (List.mem_filter.mp hrt).1
+
+/-- Every table resolved by `resolveWhole` is well-formed (`lo ≤ hi`). -/
+theorem resolveWhole_wellformed (c : Cone) : ∀ r ∈ (resolveWhole c).table, r.2.lo ≤ r.2.hi := by
+  unfold resolveWhole
+  cases hf : findTable (coneKey c) with
+  | some t =>
+    dsimp only
+    exact findTable_wellformed hf
+  | none =>
+    dsimp only
+    cases hbc : bracketCooler 65 c with
+    | some p1 =>
+      cases hbh : bracketHotter 65 c with
+      | some p2 =>
+        dsimp only
+        exact midpoint_wellformed
+          (bracketCooler_wellformed 65 c p1.1 p1.2 hbc)
+          (bracketHotter_wellformed 65 c p2.1 p2.2 hbh)
+      | none =>
+        dsimp only
+        exact bracketCooler_wellformed 65 c p1.1 p1.2 hbc
+    | none =>
+      cases hbh : bracketHotter 65 c with
+      | some p2 =>
+        dsimp only
+        exact bracketHotter_wellformed 65 c p2.1 p2.2 hbh
+      | none =>
+        dsimp only
+        exact tables_wellformed.2
+
+/-- Every table resolved by `resolveLimits` / `resolveTable` is well-formed (`lo ≤ hi`), for any
+cone text. -/
+theorem resolveTable_wellformed (cone : Str) : ∀ r ∈ resolveTable cone, r.2.lo ≤ r.2.hi := by
+  unfold resolveTable resolveLimits
+  cases hp : parseCone cone with
+  | none => exact tables_wellformed.2
+  | some c =>
+    dsimp only
+    cases hh : c.half with
+    | false => exact resolveWhole_wellformed c
+    | true =>
+      cases hc : coolerNeighbour c with
+      | none => exact tables_wellformed.2
+      | some cl =>
+        cases hht : hotterNeighbour c with
+        | none => exact tables_wellformed.2
+        | some ht =>
+          dsimp only [Bool.not_true, ite_false]
+          by_cases hsrc : (resolveWhole cl).source = (resolveWhole ht).source
+          · rw [ite_eq_left hsrc]; exact resolveWhole_wellformed cl
+          · rw [ite_eq_right hsrc]
+            exact midpoint_wellformed (resolveWhole_wellformed cl) (resolveWhole_wellformed ht)
+
+/-- **Theorem 5a.** An unparsed / invalid cone text gives `defaultTable` and source `"default:cone_10"`. -/
+theorem resolveTable_default_of_none {cone : Str} (h : parseCone cone = none) :
+    resolveTable cone = defaultTable ∧ (resolveLimits cone).source = "default:cone_10" := by
+  unfold resolveTable resolveLimits
+  rw [h]
+  exact ⟨rfl, rfl⟩
+
+/-- **Theorem 5b.** A whole cone whose own key is in the table gets its own row. -/
+theorem resolveTable_own {cone : Str} {c : Cone} {t : RangeTable}
+    (hp : parseCone cone = some c) (hh : c.half = false) (hf : findTable (coneKey c) = some t) :
+    resolveTable cone = t ∧ (resolveLimits cone).source = String.ofList (coneKey c) := by
+  unfold resolveTable resolveLimits
+  rw [hp]
+  simp only [hh, Bool.not_false, ite_true]
+  unfold resolveWhole
   rw [hf]
+  exact ⟨rfl, rfl⟩
+
+/-- Closed-interval edge behaviour for the combined-alkali bounds `[0.1, 0.5]`: both endpoints are
+`ok`, strictly inside `(0, 0.1)` is `below`, strictly above `0.5` is `above`, and `0` is `ok`. -/
+theorem judge_knao_edges :
+    judge 0 (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok ∧
+    judge (Q.mkQ 1 10) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok ∧
+    judge (Q.mkQ 1 2) (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.ok ∧
+    (∀ v : Q, 0 < v → v < Q.mkQ 1 10 → judge v (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.below) ∧
+    (∀ v : Q, Q.mkQ 1 2 < v → judge v (Q.mkQ 1 10) (Q.mkQ 1 2) = Verdict.above) := by
+  have hle : Q.mkQ 1 10 ≤ Q.mkQ 1 2 := by decide
+  refine ⟨judge_zero _ _, judge_at_lo _ _ hle, judge_at_hi _ _ hle, ?_, ?_⟩
+  · intro v hp hlt
+    exact judge_below_iff.mpr ⟨hp, hlt⟩
+  · intro v hgt
+    exact (judge_above_iff hle).mpr hgt
 
 theorem mkCone_bounds {series : ConeSeries} {n : Nat} {half : Bool} {c : Cone}
     (h : mkCone series n half = some c) :
@@ -667,20 +826,26 @@ theorem coneNumber_examples :
     coneNumber ['a', 'b', 'c'] = 10 := by
   decide
 
-/-- Intermediate state (Commit 1: cone reader updated; limit resolution still key-lookup only). -/
+/-- The declared table, resolved as `core.chemistry.cones.resolve_limits` resolves it on master
+(own row, midpoint of bracketing Orton rows, clamp to end row, or `default:cone_10`). -/
 theorem resolveTable_examples :
-    resolveTable ['6'] = lookupKey cone6 ∧
-    resolveTable ['C', 'O', 'N', 'E', ' ', '6'] = lookupKey cone6 ∧
-    resolveTable ['0', '4'] = lookupKey cone04 ∧
-    resolveTable ['0', '6'] = defaultTable ∧
-    resolveTable ['-', '6'] = defaultTable ∧
-    resolveTable [] = defaultTable ∧
-    resolveTable ['0', '1', '0'] = defaultTable ∧
-    resolveTable ['4'] = defaultTable ∧
-    resolveTable ['+', '6'] = defaultTable ∧
-    resolveTable ['c', 'o', 'n', 'e', ' ', '1', '2'] = defaultTable ∧
-    resolveTable ['6', '.', '0'] = defaultTable ∧
-    resolveTable ['a', 'b', 'c'] = defaultTable := by
+    (resolveLimits ['6']).source = "cone_6" ∧
+    (resolveLimits ['C', 'O', 'N', 'E', ' ', '6']).source = "cone_6" ∧
+    (resolveLimits ['0', '4']).source = "cone_04" ∧
+    (resolveLimits ['0', '6']).source = "clamp:cone_04" ∧
+    (resolveLimits ['0', '1', '0']).source = "clamp:cone_04" ∧
+    (resolveLimits ['0', '5', '.', '5']).source = "clamp:cone_04" ∧
+    (resolveLimits ['4']).source = "midpoint:cone_3+cone_5" ∧
+    (resolveLimits ['5', '.', '5']).source = "midpoint:cone_5+cone_6" ∧
+    (resolveLimits ['c', 'o', 'n', 'e', ' ', '1', '2']).source = "clamp:cone_11" ∧
+    (resolveLimits []).source = "default:cone_10" ∧
+    (resolveLimits ['-', '6']).source = "default:cone_10" ∧
+    (resolveLimits ['+', '6']).source = "default:cone_10" ∧
+    (resolveLimits ['6', '.', '0']).source = "default:cone_10" ∧
+    (resolveLimits ['a', 'b', 'c']).source = "default:cone_10" ∧
+    resolveTable ['0', '6'] = lookupKey cone04 ∧
+    resolveTable ['c', 'o', 'n', 'e', ' ', '1', '2'] = lookupKey cone11 ∧
+    resolveTable [] = defaultTable := by
   decide
 
 /-- The cone-10 row and the default table hold the same entries (in a different order), so the

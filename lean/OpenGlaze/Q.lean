@@ -690,4 +690,200 @@ theorem mul_le_mul_right (k : Q) {p q : Q} (h : p ≤ q) : p * k ≤ q * k := by
 theorem mul_lt_mul_right {k p q : Q} (hk : Pos k) (h : p < q) : p * k < q * k := by
   rw [mul_comm p k, mul_comm q k]; exact mul_lt_mul_left hk h
 
+/-! ### Rounding to 4 decimals (`round(x, 4)`, half-to-even) -/
+
+/-- Numerator on the `1/10000` grid for round-half-to-even of `num / den`. -/
+def roundHalfEvenNat (num den : Nat) : Nat :=
+  let base := num / den
+  let rem := num % den
+  if 2 * rem < den then base
+  else if den < 2 * rem then base + 1
+  else if base % 2 = 0 then base else base + 1
+
+/-- Round a nonnegative rational to 4 decimal places (`1/10000` grid), ties to even. -/
+def round4 (q : Q) : Q :=
+  mkQ (roundHalfEvenNat (10000 * q.num) q.den) 10000
+
+theorem roundHalfEvenNat_zero {den : Nat} (hd : 0 < den) : roundHalfEvenNat 0 den = 0 := by
+  unfold roundHalfEvenNat
+  simp [Nat.zero_div, Nat.zero_mod, hd]
+
+theorem round4_zero : round4 0 = 0 := by
+  unfold round4
+  have h0 : (0 : Q).num = 0 := rfl
+  have hd : (0 : Q).den = 1 := rfl
+  rw [h0, hd, Nat.mul_zero, roundHalfEvenNat_zero Nat.zero_lt_one, mkQ_zero (by decide)]
+
+theorem roundHalfEvenNat_bounds {num den : Nat} (hd : 0 < den) :
+    (2 * num < (2 * roundHalfEvenNat num den + 1) * den ∨
+      (2 * num = (2 * roundHalfEvenNat num den + 1) * den ∧ roundHalfEvenNat num den % 2 = 0)) ∧
+    (2 * roundHalfEvenNat num den * den < 2 * num + den ∨
+      (2 * roundHalfEvenNat num den * den = 2 * num + den ∧ roundHalfEvenNat num den % 2 = 0)) := by
+  have hdiv : num = den * (num / den) + num % den := (Nat.div_add_mod num den).symm
+  have hrem : num % den < den := Nat.mod_lt num hd
+  have h2num : 2 * num = 2 * ((num / den) * den) + 2 * (num % den) := by
+    calc 2 * num = 2 * (den * (num / den) + num % den) := congrArg (2 * ·) hdiv
+      _ = 2 * ((num / den) * den) + 2 * (num % den) := by rw [Nat.mul_add, Nat.mul_comm den (num / den)]
+  have hlo0 : 2 * (num / den) * den = 2 * ((num / den) * den) := by ac_rfl
+  have hhi0 : (2 * (num / den) + 1) * den = 2 * ((num / den) * den) + den := by
+    rw [Nat.add_mul, Nat.one_mul]; ac_rfl
+  have hlo1 : 2 * ((num / den) + 1) * den = 2 * ((num / den) * den) + 2 * den := by
+    calc 2 * ((num / den) + 1) * den = (2 * (num / den) + 2) * den := by rw [Nat.mul_add]
+      _ = 2 * ((num / den) * den) + 2 * den := by rw [Nat.add_mul]; ac_rfl
+  have hhi1 : (2 * ((num / den) + 1) + 1) * den = 2 * ((num / den) * den) + 3 * den := by
+    calc (2 * ((num / den) + 1) + 1) * den = (2 * (num / den) + 2 + 1) * den := by rfl
+      _ = (2 * (num / den) + 2) * den + 1 * den := by rw [Nat.add_mul]
+      _ = 2 * ((num / den) * den) + 2 * den + den := by rw [Nat.add_mul, Nat.one_mul]; ac_rfl
+      _ = 2 * ((num / den) * den) + 3 * den := by omega
+  unfold roundHalfEvenNat
+  dsimp only
+  by_cases hlt : 2 * (num % den) < den
+  · rw [ite_eq_left hlt, h2num, hhi0, hlo0]
+    exact ⟨Or.inl (by omega), Or.inl (by omega)⟩
+  · rw [ite_eq_right hlt]
+    by_cases hgt : den < 2 * (num % den)
+    · rw [ite_eq_left hgt, h2num, hhi1, hlo1]
+      exact ⟨Or.inl (by omega), Or.inl (by omega)⟩
+    · rw [ite_eq_right hgt]
+      have htie : 2 * (num % den) = den := by omega
+      by_cases heven : (num / den) % 2 = 0
+      · rw [ite_eq_left heven, h2num, hhi0, hlo0]
+        exact ⟨Or.inr ⟨by omega, heven⟩, Or.inl (by omega)⟩
+      · rw [ite_eq_right heven, h2num, hhi1, hlo1]
+        have heven1 : (num / den + 1) % 2 = 0 := by omega
+        exact ⟨Or.inl (by omega), Or.inr ⟨by omega, heven1⟩⟩
+
+theorem roundHalfEvenNat_mono {n₁ d₁ n₂ d₂ : Nat} (hd₁ : 0 < d₁) (hd₂ : 0 < d₂)
+    (h : n₁ * d₂ ≤ n₂ * d₁) : roundHalfEvenNat n₁ d₁ ≤ roundHalfEvenNat n₂ d₂ := by
+  by_cases hle : roundHalfEvenNat n₁ d₁ ≤ roundHalfEvenNat n₂ d₂
+  · exact hle
+  · exfalso
+    have hgt : roundHalfEvenNat n₂ d₂ < roundHalfEvenNat n₁ d₁ := Nat.lt_of_not_le hle
+    obtain ⟨h2_up, _⟩ := roundHalfEvenNat_bounds (num := n₂) (den := d₂) hd₂
+    obtain ⟨_, h1_lo⟩ := roundHalfEvenNat_bounds (num := n₁) (den := d₁) hd₁
+    have hmul : 2 * n₁ * d₂ ≤ 2 * n₂ * d₁ := by
+      calc 2 * n₁ * d₂ = 2 * (n₁ * d₂) := by ac_rfl
+        _ ≤ 2 * (n₂ * d₁) := Nat.mul_le_mul_left 2 h
+        _ = 2 * n₂ * d₁ := by ac_rfl
+    have hu_raw : 2 * n₂ ≤ (2 * roundHalfEvenNat n₂ d₂ + 1) * d₂ := by
+      rcases h2_up with h2a | ⟨h2b, _⟩ <;> omega
+    have hl_raw : 2 * roundHalfEvenNat n₁ d₁ * d₁ ≤ 2 * n₁ + d₁ := by
+      rcases h1_lo with h1a | ⟨h1b, _⟩ <;> omega
+    have hu : 2 * n₂ * d₁ ≤ (2 * roundHalfEvenNat n₂ d₂ + 1) * (d₁ * d₂) := by
+      calc 2 * n₂ * d₁ ≤ (2 * roundHalfEvenNat n₂ d₂ + 1) * d₂ * d₁ := Nat.mul_le_mul_right d₁ hu_raw
+        _ = (2 * roundHalfEvenNat n₂ d₂ + 1) * (d₁ * d₂) := by ac_rfl
+    have hl : (2 * roundHalfEvenNat n₁ d₁ - 1) * (d₁ * d₂) ≤ 2 * n₁ * d₂ := by
+      have h1' : (2 * roundHalfEvenNat n₁ d₁ - 1) * d₁ ≤ 2 * n₁ := by
+        have hsub : (2 * roundHalfEvenNat n₁ d₁ - 1) * d₁ + d₁ = 2 * roundHalfEvenNat n₁ d₁ * d₁ := by
+          have : 1 ≤ 2 * roundHalfEvenNat n₁ d₁ := by omega
+          calc (2 * roundHalfEvenNat n₁ d₁ - 1) * d₁ + d₁
+              = (2 * roundHalfEvenNat n₁ d₁ - 1) * d₁ + 1 * d₁ := by rw [Nat.one_mul]
+            _ = (2 * roundHalfEvenNat n₁ d₁ - 1 + 1) * d₁ := (Nat.add_mul _ _ _).symm
+            _ = 2 * roundHalfEvenNat n₁ d₁ * d₁ := by rw [Nat.sub_add_cancel this]
+        omega
+      calc (2 * roundHalfEvenNat n₁ d₁ - 1) * (d₁ * d₂)
+          = (2 * roundHalfEvenNat n₁ d₁ - 1) * d₁ * d₂ := by ac_rfl
+        _ ≤ 2 * n₁ * d₂ := Nat.mul_le_mul_right d₂ h1'
+    by_cases hstep : roundHalfEvenNat n₂ d₂ + 1 = roundHalfEvenNat n₁ d₁
+    · have heq_coeff : 2 * roundHalfEvenNat n₁ d₁ - 1 = 2 * roundHalfEvenNat n₂ d₂ + 1 := by omega
+      rw [heq_coeff] at hl
+      have hforce1 : 2 * n₁ * d₂ = (2 * roundHalfEvenNat n₂ d₂ + 1) * (d₁ * d₂) := by omega
+      have hforce2 : 2 * n₂ * d₁ = (2 * roundHalfEvenNat n₂ d₂ + 1) * (d₁ * d₂) := by omega
+      have hm₁_even : roundHalfEvenNat n₁ d₁ % 2 = 0 := by
+        rcases h1_lo with h1a | ⟨_, he1⟩
+        · exfalso
+          have h1lt : (2 * roundHalfEvenNat n₁ d₁ - 1) * d₁ < 2 * n₁ := by
+            have hsub : (2 * roundHalfEvenNat n₁ d₁ - 1) * d₁ + d₁ = 2 * roundHalfEvenNat n₁ d₁ * d₁ := by
+              have : 1 ≤ 2 * roundHalfEvenNat n₁ d₁ := by omega
+              calc (2 * roundHalfEvenNat n₁ d₁ - 1) * d₁ + d₁
+                  = (2 * roundHalfEvenNat n₁ d₁ - 1) * d₁ + 1 * d₁ := by rw [Nat.one_mul]
+                _ = (2 * roundHalfEvenNat n₁ d₁ - 1 + 1) * d₁ := (Nat.add_mul _ _ _).symm
+                _ = 2 * roundHalfEvenNat n₁ d₁ * d₁ := by rw [Nat.sub_add_cancel this]
+            omega
+          have hlt' : (2 * roundHalfEvenNat n₁ d₁ - 1) * (d₁ * d₂) < 2 * n₁ * d₂ := by
+            calc (2 * roundHalfEvenNat n₁ d₁ - 1) * (d₁ * d₂)
+                = (2 * roundHalfEvenNat n₁ d₁ - 1) * d₁ * d₂ := by ac_rfl
+              _ < 2 * n₁ * d₂ := (Nat.mul_lt_mul_right hd₂).mpr h1lt
+          rw [heq_coeff] at hlt'
+          omega
+        · exact he1
+      have hm₂_even : roundHalfEvenNat n₂ d₂ % 2 = 0 := by
+        rcases h2_up with h2a | ⟨_, he2⟩
+        · exfalso
+          have hlt' : 2 * n₂ * d₁ < (2 * roundHalfEvenNat n₂ d₂ + 1) * (d₁ * d₂) := by
+            calc 2 * n₂ * d₁ < (2 * roundHalfEvenNat n₂ d₂ + 1) * d₂ * d₁ := (Nat.mul_lt_mul_right hd₁).mpr h2a
+              _ = (2 * roundHalfEvenNat n₂ d₂ + 1) * (d₁ * d₂) := by ac_rfl
+          omega
+        · exact he2
+      omega
+    · have hm : 2 * roundHalfEvenNat n₂ d₂ + 1 < 2 * roundHalfEvenNat n₁ d₁ - 1 := by omega
+      have hlt_mid : (2 * roundHalfEvenNat n₂ d₂ + 1) * (d₁ * d₂) < (2 * roundHalfEvenNat n₁ d₁ - 1) * (d₁ * d₂) :=
+        (Nat.mul_lt_mul_right (mul_pos' hd₁ hd₂)).mpr hm
+      omega
+
+theorem round4_mono {p q : Q} (h : p ≤ q) : round4 p ≤ round4 q := by
+  unfold round4
+  refine (mkQ_le_mkQ (by decide) (by decide)).2 ?_
+  refine Nat.mul_le_mul_right 10000 ?_
+  refine roundHalfEvenNat_mono p.den_pos q.den_pos ?_
+  have hpq : p.num * q.den ≤ q.num * p.den := h
+  calc (10000 * p.num) * q.den = 10000 * (p.num * q.den) := by ac_rfl
+    _ ≤ 10000 * (q.num * p.den) := Nat.mul_le_mul_left 10000 hpq
+    _ = (10000 * q.num) * p.den := by ac_rfl
+
+theorem round4_step_bound (q : Q) :
+    round4 q ≤ q + mkQ 1 20000 ∧ q ≤ round4 q + mkQ 1 20000 := by
+  obtain ⟨hup, hlo⟩ := roundHalfEvenNat_bounds (num := 10000 * q.num) (den := q.den) q.den_pos
+  have h2 : 2 * (10000 * q.num) ≤ (2 * roundHalfEvenNat (10000 * q.num) q.den + 1) * q.den := by
+    rcases hup with ha | ⟨hb, _⟩ <;> omega
+  have hlo' : 2 * roundHalfEvenNat (10000 * q.num) q.den * q.den ≤ 2 * (10000 * q.num) + q.den := by
+    rcases hlo with ha | ⟨hb, _⟩ <;> omega
+  constructor
+  · show mkQ (roundHalfEvenNat (10000 * q.num) q.den) 10000 ≤ q + mkQ 1 20000
+    have hq := mkQ_self q
+    calc mkQ (roundHalfEvenNat (10000 * q.num) q.den) 10000
+        ≤ mkQ (q.num * 20000 + 1 * q.den) (q.den * 20000) := by
+          refine (mkQ_le_mkQ (by decide) (mul_pos' q.den_pos (by decide))).2 ?_
+          have hmul := Nat.mul_le_mul_right 10000 hlo'
+          have hL : roundHalfEvenNat (10000 * q.num) q.den * (q.den * 20000) =
+              2 * roundHalfEvenNat (10000 * q.num) q.den * q.den * 10000 := by
+            have : 20000 = 2 * 10000 := by decide
+            rw [this]; ac_rfl
+          have hR : (q.num * 20000 + 1 * q.den) * 10000 = (2 * (10000 * q.num) + q.den) * 10000 := by
+            have : 20000 = 2 * 10000 := by decide
+            rw [this, Nat.one_mul, Nat.add_mul, Nat.add_mul]; ac_rfl
+          rw [hL, hR]; exact hmul
+      _ = mkQ q.num q.den + mkQ 1 20000 := (mkQ_add_mkQ q.den_pos (by decide)).symm
+      _ = q + mkQ 1 20000 := by rw [hq]
+  · show q ≤ mkQ (roundHalfEvenNat (10000 * q.num) q.den) 10000 + mkQ 1 20000
+    have hq := mkQ_self q
+    calc q = mkQ q.num q.den := hq.symm
+      _ ≤ mkQ (roundHalfEvenNat (10000 * q.num) q.den * 20000 + 1 * 10000) (10000 * 20000) := by
+          refine (mkQ_le_mkQ q.den_pos (by decide)).2 ?_
+          have hmul := Nat.mul_le_mul_right 10000 h2
+          have hL : q.num * (10000 * 20000) = 2 * (10000 * q.num) * 10000 := by
+            have : 20000 = 2 * 10000 := by decide
+            rw [this]; ac_rfl
+          have hR : (roundHalfEvenNat (10000 * q.num) q.den * 20000 + 1 * 10000) * q.den =
+              (2 * roundHalfEvenNat (10000 * q.num) q.den + 1) * q.den * 10000 := by
+            have : 20000 = 2 * 10000 := by decide
+            rw [this, Nat.one_mul, Nat.add_mul, Nat.add_mul, Nat.add_mul]; ac_rfl
+          rw [hL, hR]; exact hmul
+      _ = mkQ (roundHalfEvenNat (10000 * q.num) q.den) 10000 + mkQ 1 20000 :=
+          (mkQ_add_mkQ (by decide) (by decide)).symm
+
+theorem round4_grid (m : Nat) : round4 (mkQ m 10000) = mkQ m 10000 := by
+  unfold round4
+  let q := mkQ m 10000
+  have hs : q.num * 10000 = m * q.den := mkQ_sound (by decide)
+  have hdiv : 10000 * q.num = m * q.den := by calc 10000 * q.num = q.num * 10000 := Nat.mul_comm _ _
+    _ = m * q.den := hs
+  have hbase : (10000 * q.num) / q.den = m := by rw [hdiv, Nat.mul_div_left m q.den_pos]
+  have hrem : (10000 * q.num) % q.den = 0 := by rw [hdiv, Nat.mul_mod_left]
+  have hrh : roundHalfEvenNat (10000 * q.num) q.den = m := by
+    unfold roundHalfEvenNat
+    dsimp only
+    rw [hbase, hrem, Nat.mul_zero, ite_eq_left q.den_pos]
+  exact congrArg (fun x => mkQ x 10000) hrh
+
 end Q

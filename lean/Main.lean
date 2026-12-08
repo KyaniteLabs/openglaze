@@ -48,16 +48,6 @@ def vname : Verdict → String
   | Verdict.ok => "ok"
   | Verdict.above => "above"
 
-/-- Name of the table a resolved table equals; `default` for the default ranges. -/
-def tableName (t : RangeTable) : String :=
-  let named : List (Str × String) :=
-    [(cone04, "cone_04"), (cone02, "cone_02"), (cone1, "cone_1"), (cone2, "cone_2"),
-     (cone3, "cone_3"), (cone5, "cone_5"), (cone6, "cone_6"), (cone7, "cone_7"),
-     (cone8, "cone_8"), (cone9, "cone_9"), (cone10, "cone_10"), (cone11, "cone_11")]
-  match named.find? (fun e => t == lookupKey e.1) with
-  | some (_, n) => n
-  | none => if t == defaultTable then "default" else "other"
-
 def handleRisk (rest : List String) : Option String :=
   let levels := (rest.filterMap fun f =>
     match f.splitOn "=" with
@@ -81,11 +71,11 @@ def handle (line : String) : Option String := do
     let cone := coneOfField coneField
     let kvs ← pairsOf rest
     let vals : String → Q := fun o => (kvs.lookup o).getD 0
-    let table := resolveTable cone
-    let flags := limitVerdicts table vals
+    let res := resolveLimits cone
+    let flags := limitVerdicts res.table vals
     let shown := (flags.map fun (o, v) => s!"{o}:{vname v}").foldr
       (fun a acc => if acc.isEmpty then a else a ++ ";" ++ acc) ""
-    pure s!"n={coneNumber cone} t={tableName table} flags={if shown.isEmpty then "-" else shown}"
+    pure s!"n={coneNumber cone} t={res.source} flags={if shown.isEmpty then "-" else shown}"
   | [] => failure
 
 /-- `R <level> ...` reports the overall risk of a list of level words. -/
