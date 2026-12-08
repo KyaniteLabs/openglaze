@@ -19,6 +19,7 @@ let comboDetail = null
 let baseAutocomplete = null;
 let topAutocomplete = null;
 let studioPanel = null;
+let progressTracker = null;
 let glazeTips = null;
 
 // Escape a value for insertion into HTML as text or inside a quoted attribute
@@ -210,6 +211,9 @@ function switchView(view) {
     } else if (view === 'studio') {
         renderStudioView()
         if (glazeTips) glazeTips.hide()
+    } else if (view === 'progress') {
+        renderProgressView()
+        if (glazeTips) glazeTips.hide()
     } else if (view === 'tips') {
         if (glazeTips) glazeTips.show()
     }
@@ -366,6 +370,16 @@ function renderStudioView() {
         studioPanel.destroy()
     }
     studioPanel = new StudioPanel(canvas)
+}
+
+function renderProgressView() {
+    const canvas = document.getElementById('canvas')
+    const emptyState = document.getElementById('empty-state')
+
+    canvas.innerHTML = ''
+    emptyState.style.display = 'none'
+
+    progressTracker = new ProgressTracker(canvas)
 }
 
 function filterByStage(stage) {

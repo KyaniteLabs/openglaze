@@ -57,6 +57,10 @@ const API = {
         return [];
     },
 
+    async getProgress() {
+        return await this._fetch('/progress');
+    },
+
     async createCombination(data) {
         const result = await this._fetch('/combinations', {
             method: 'POST',

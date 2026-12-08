@@ -2,7 +2,11 @@ const { test, expect, chromium } = require('@playwright/test');
 
 test('OpenGlaze UI smoke', async () => {
   const url = process.env.OPENGLAZE_URL || 'http://localhost:18771';
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  // Hosts without a system Chrome can point at a Playwright-managed Chromium.
+  const launchOptions = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+    ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE, headless: true }
+    : { channel: 'chrome', headless: true };
+  const browser = await chromium.launch(launchOptions);
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const errors = [];
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
@@ -12,6 +16,19 @@ test('OpenGlaze UI smoke', async () => {
   page.on('response', (response) => {
     if (response.status() >= 400) errors.push(`http ${response.status()}: ${response.url()}`);
   });
+
+  // Progress and studio data are per-user: sign in as the smoke user so the
+  // authenticated destinations render with a real session (the app reads the
+  // token from localStorage at script load).
+  const login = await page.request.post(`${url}/api/auth/simple-login`, {
+    data: { display_name: 'UI Smoke' },
+  });
+  expect(login.ok()).toBeTruthy();
+  const session = await login.json();
+  await page.addInitScript(({ token, userId }) => {
+    localStorage.setItem('simple_auth_token', token);
+    localStorage.setItem('simple_auth_user_id', userId);
+  }, { token: session.token, userId: session.user_id });
 
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.screenshot({ path: '/tmp/openglaze-home.png', fullPage: true });
@@ -57,6 +74,19 @@ test('OpenGlaze UI smoke', async () => {
     await page.click(`[data-view="${view}"]`);
     await page.waitForTimeout(250);
   }
+
+  // Regression (audit ledger row 12): Progress highlighted its sidebar tab but
+  // left the previous Studio panel on screen — switchView() had no branch for
+  // 'progress'. The destination must render its own Progress panel.
+  await page.click('[data-view="studio"]');
+  await page.waitForTimeout(250);
+  await expect(page.locator('.studio-panel')).toHaveCount(1);
+
+  await page.click('[data-view="progress"]');
+  await expect(page.locator('.progress-tracker')).toBeVisible();
+  await expect(page.locator('.pt-title')).toHaveText('Progress Dashboard');
+  await expect(page.locator('.studio-panel')).toHaveCount(0);
+  await expect(page.locator('#pt-bar-text')).not.toHaveText('Loading...');
 
   await page.click('.search-trigger');
   await page.waitForTimeout(250);
