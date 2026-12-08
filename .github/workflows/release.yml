@@ -32,10 +32,13 @@ jobs:
 
       - name: Extract version from tag
         id: meta
+        env:
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
           VERSION=${GITHUB_REF#refs/tags/v}
+          OWNER=$(printf '%s' "$REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${{ github.repository_owner }}/openglaze" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${OWNER}/openglaze" >> "$GITHUB_OUTPUT"
 
       - name: Build and push Docker image
         uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7
@@ -56,11 +59,11 @@ jobs:
             ## Docker
 
             ```bash
-            docker pull ghcr.io/${{ github.repository_owner }}/openglaze:${{ steps.meta.outputs.version }}
+            docker pull ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
             ```
 
             ## Quick Start
 
             ```bash
-            docker run -d -p 8768:8768 -v openglaze_data:/data ghcr.io/${{ github.repository_owner }}/openglaze:${{ steps.meta.outputs.version }}
+            docker run -d -p 8768:8768 -v openglaze_data:/data ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
             ```
