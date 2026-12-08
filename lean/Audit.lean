@@ -39,9 +39,10 @@ instance : MonadEnv (ReaderT Environment IO) where
   getEnv := fun env => pure env
   modifyEnv := fun _ _ => pure ()
 
-/-- The constants the imported modules declare. -/
-def importedConstants (env : Environment) : List Name :=
-  (env.header.moduleData.flatMap fun m => m.constNames).toList
+/-- The constants declared by the requested modules (regardless of namespace). -/
+def moduleConstants (env : Environment) (modules : List Name) : List Name :=
+  (env.header.moduleNames.toList.zip env.header.moduleData.toList).flatMap fun (m, d) =>
+    if modules.contains m then d.constNames.toList else []
 
 /-- The constants the file being elaborated declares itself. -/
 def freshConstants (env : Environment) : List Name :=
@@ -109,7 +110,7 @@ where
     | some env =>
       IO.Process.exit (← report (s!"file:{file}") (freshConstants env) env)
   | modules => do
-    let imports : Array Import := modules.toArray.map fun m => { module := m.toName }
+    let modNames := modules.map String.toName
+    let imports : Array Import := modNames.toArray.map fun m => { module := m }
     let env ← importModules imports {}
-    IO.Process.exit (← report "OpenGlaze.*" ((importedConstants env).filter fun n =>
-      Name.isPrefixOf `OpenGlaze n) env)
+    IO.Process.exit (← report "OpenGlaze.*" (moduleConstants env modNames) env)
