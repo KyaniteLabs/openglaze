@@ -120,10 +120,12 @@ jobs:
         working-directory: lean
         run: |
           set -euo pipefail
+          rc=0
           lake env .lake/build/bin/openglaze-audit \
             OpenGlaze.Q OpenGlaze.Tables OpenGlaze.Spec OpenGlaze.Theorems \
-            > audit-spec.log
+            > audit-spec.log 2>&1 || rc=$?
           cat audit-spec.log
+          test "$rc" -eq 0
           grep -qE '^audit scope=OpenGlaze\.\* checked=[1-9][0-9]* findings=0$' audit-spec.log
 
       - name: The planted counterexamples must each be reported (audit exits 1)
