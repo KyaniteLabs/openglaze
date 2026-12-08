@@ -73,6 +73,105 @@ jobs:
           files: ./coverage.xml
           fail_ci_if_error: false
 
+  # Lean: the spec of the limit and risk rules (lean/) and the proof that it holds.
+  # Builds with warnings as errors, audits the environment Lean built for `sorry`,
+  # non-standard axioms and swapped implementations, proves the audit catches the
+  # planted counterexamples, and runs the Python against the Lean executable
+  # (tests/lean). The Python expectation with a planted rule must fail.
+  lean:
+    name: Lean spec
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the exact commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Install elan (the toolchain in lean/lean-toolchain is fetched on first use)
+        run: |
+          curl -sSfL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build the library, spec, theorems and executables (warnings are errors)
+        working-directory: lean
+        run: |
+          set -euo pipefail
+          lake --version
+          lean --version
+          lake build --wfail OpenGlaze openglaze-spec openglaze-audit
+
+      - name: Audit the spec (no sorry, no non-standard axiom, no swapped implementation)
+        working-directory: lean
+        run: |
+          set -euo pipefail
+          lake env .lake/build/bin/openglaze-audit \
+            OpenGlaze.Q OpenGlaze.Tables OpenGlaze.Spec OpenGlaze.Theorems \
+            > audit-spec.log
+          cat audit-spec.log
+          grep -qE '^audit scope=OpenGlaze\.\* checked=[1-9][0-9]* findings=0$' audit-spec.log
+
+      - name: The planted counterexamples must each be reported (audit exits 1)
+        working-directory: lean
+        run: |
+          set -euo pipefail
+          status=0
+          for plant in Sorry Axiom NativeDecide Attributes; do
+            if lake env .lake/build/bin/openglaze-audit --file "plants/$plant.lean" > "../plant-$plant.log" 2>&1; then
+              echo "::error file=lean/plants/$plant.lean::the audit did not report the $plant plant"
+              status=1
+            else
+              echo "$plant plant reported:"
+              grep '^FINDING' "../plant-$plant.log"
+            fi
+          done
+          exit $status
+
+      - name: Differential test, Python against Lean (seeded and exhaustive grids)
+        env:
+          OPENGLAZE_LEAN_REQUIRED: '1'
+          OPENGLAZE_LEAN_REPORT: lean-grid-report.json
+        run: |
+          set -euo pipefail
+          python -m pytest tests/lean -v -s
+          cat lean-grid-report.json
+
+      - name: The planted rule must make the differential test fail
+        env:
+          OPENGLAZE_LEAN_REQUIRED: '1'
+          OPENGLAZE_LEAN_PLANT: zero_rule
+        run: |
+          set -euo pipefail
+          if python -m pytest tests/lean -q -k "boundaries or recipes" > plant-zero-rule.log 2>&1; then
+            echo "::error::the differential test passed with the planted zero rule"
+            cat plant-zero-rule.log
+            exit 1
+          fi
+          # A run that fails for another reason (an import error, a crash) is not the
+          # plant being caught: the log must show failed comparisons.
+          if ! grep -qE "^[0-9]+ failed" plant-zero-rule.log; then
+            echo "::error::the run did not fail on a comparison"
+            cat plant-zero-rule.log
+            exit 1
+          fi
+          echo "planted rule failed the differential test, as required:"
+          grep -E "^[0-9]+ failed|AssertionError" plant-zero-rule.log | head -n 3
+
   # Required check. Skipped on PRs by the job-level if (a skipped job counts as
   # passing); runs on master in parallel with test.
   docker:
