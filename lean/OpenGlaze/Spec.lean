@@ -138,8 +138,8 @@ def overallRisk (levels : List String) : String :=
   | [] => "low"
   | _ :: _ => levelOfScore (maxScore levels)
 
-/-! ## Reading a cone (`umf.py`, `get_limit_formulas`, `_cone_key_candidates`,
-`_cone_threshold_number`) -/
+/-! ## Reading a cone (`core/chemistry/cones.py`, `core/chemistry/umf.py`:
+`parse_cone`, `cone_key`, `_cone_key_candidates`, `_cone_threshold_number`) -/
 
 /-- Python's `str.lower()` for ASCII: `A`-`Z` become `a`-`z`; every other character is left alone. -/
 def lowerAscii (c : Char) : Char :=
@@ -162,19 +162,6 @@ def stripChars (chars : List Char) (s : Str) : Str :=
 (`\x1c`-`\x1f`, `\x85`, `\xa0`, …) is also stripped by Python and is outside the model. -/
 def trimAscii (s : Str) : Str := stripChars [' ', '\t', '\n', '\r', '\x0c', '\x0b'] s
 
-/-- `str.removeprefix(pre)`: drop one leading copy, when there is one. -/
-def dropPrefix (pre s : Str) : Str :=
-  if s.take pre.length = pre then s.drop pre.length else s
-
-/-- `str.strip("_- ")` -/
-def stripConeChars (s : Str) : Str := stripChars ['_', '-', ' '] s
-
-/-- `_cone_key_candidates`, first step (line 42-44): lower-case, trim, drop a leading "cone",
-strip `_- `, and read an empty text as "10". -/
-def coneRaw (cone : Str) : Str :=
-  let raw := stripConeChars (dropPrefix ['c', 'o', 'n', 'e'] (trimAscii (lowerAll cone)))
-  if raw.isEmpty then ['1', '0'] else raw
-
 /-- `str.isdigit()` over a text. -/
 def isDigits (s : Str) : Bool := s.all isDigitAscii
 
@@ -194,37 +181,95 @@ def natDigits : Nat → Str
   | 0 => ['0']
   | n + 1 => natDigitsAux (n + 1) (n + 1) []
 
-/-- `f"cone_{raw}"`. -/
-def coneKeyRaw (raw : Str) : Str := ['c', 'o', 'n', 'e', '_'] ++ raw
+/-- The two Orton cone series (`cones.ZERO`, `cones.REGULAR`). -/
+inductive ConeSeries where
+  | zero
+  | regular
+  deriving DecidableEq, Repr
 
-/-- `f"cone_{n}"` for a natural number. -/
-def coneKeyNat (n : Nat) : Str := ['c', 'o', 'n', 'e', '_'] ++ natDigits n
+def zeroMax : Nat := 22
+def regularMax : Nat := 42
 
-/-- Python's `int()` for what can reach it here: an optional `+`, then ASCII digits. (`int` also
-accepts Unicode digits, inner underscores and surrounding blanks; those are outside the model.) -/
-def readNat : Str → Option Nat
-  | '+' :: rest => if isDigits rest then some (digitsNat rest) else none
-  | raw => if isDigits raw then some (digitsNat raw) else none
+/-- A parsed firing cone (`cones.Cone`). -/
+structure Cone where
+  series : ConeSeries
+  number : Nat
+  half : Bool := false
+  deriving DecidableEq, Repr
 
-/-- `_cone_key_candidates`: the key as written, and for digits also the key of the number without
-leading zeros (added only when it differs). -/
+/-- `_cone(series, number, half)` (`cones.py` lines 111-116): bounds `1..22` for zero series,
+`1..42` for regular series, and no half cone at the top of a series. -/
+def mkCone (series : ConeSeries) (number : Nat) (half : Bool := false) : Option Cone :=
+  let top := match series with
+    | .zero => zeroMax
+    | .regular => regularMax
+  if number < 1 ∨ top < number ∨ (half = true ∧ number = top) then none
+  else some ⟨series, number, half⟩
+
+/-- Canonical spelling of a `Cone` (`Cone.__post_init__`, lines 67-70): `"04"`, `"6"`, `"5.5"`, `"05.5"`. -/
+def coneText (c : Cone) : Str :=
+  let stem := match c.series with
+    | .zero => '0' :: natDigits c.number
+    | .regular => natDigits c.number
+  if c.half then stem ++ ['.', '5'] else stem
+
+/-- `cone_key(c)` (`cones.py` line 163): `"cone_<text>"`. -/
+def coneKey (c : Cone) : Str := ['c', 'o', 'n', 'e', '_'] ++ coneText c
+
+/-- Split an optional half-cone suffix (`.5`, `½`, or ` 1/2`) from the end of a normalized text. -/
+def splitHalfSuffix (s : Str) : Str × Bool :=
+  let r := s.reverse
+  match r with
+  | '5' :: '.' :: rest => (rest.reverse, true)
+  | c :: rest =>
+    if c.toNat = 189 then (rest.reverse, true)
+    else match r with
+      | '2' :: '/' :: '1' :: ' ' :: rest4 => (rest4.reverse, true)
+      | _ => (s, false)
+  | _ => (s, false)
+
+/-- `_SPELLING` (`cones.py` line 50): `^(0[0-9]{1,2}|[0-9]{1,2})(\.5|½| 1/2)?$`. -/
+def parseCone (cone : Str) : Option Cone :=
+  let trimmed := trimAscii (lowerAll cone)
+  let body :=
+    if trimmed.take 4 = ['c', 'o', 'n', 'e'] then
+      stripChars [' ', '-', '_', '#'] (trimmed.drop 4)
+    else if trimmed.head? = some '-' then
+      [] -- rejected below because `stem` is empty
+    else
+      stripChars [' ', '_', '#'] trimmed
+  if trimmed.take 4 ≠ ['c', 'o', 'n', 'e'] ∧ trimmed.head? = some '-' then none
+  else
+    let (stem, half) := splitHalfSuffix body
+    let validStem := isDigits stem &&
+      match stem with
+      | [] => false
+      | '0' :: _ => stem.length ≤ 3
+      | _ => stem.length ≤ 2
+    if !validStem then none
+    else
+      let series := match stem with
+        | '0' :: _ => ConeSeries.zero
+        | _ => ConeSeries.regular
+      mkCone series (digitsNat stem) half
+
+/-- `_cone_key_candidates` (`umf.py` lines 37-45): the single canonical key `[cone_key(c)]`,
+or `[]` when the input is not a cone. -/
 def coneCandidates (cone : Str) : List Str :=
-  let raw := coneRaw cone
-  let key := coneKeyRaw raw
-  if isDigits raw then
-    let unpadded := coneKeyNat (digitsNat raw)
-    if key = unpadded then [key] else [key, unpadded]
-  else [key]
+  match parseCone cone with
+  | some c => [coneKey c]
+  | none => []
 
-/-- `_cone_threshold_number`: 0 for a leading zero followed by more; otherwise `int(raw)`, or 10
-when that cannot be read. -/
+/-- `_cone_threshold_number` (`umf.py` lines 48-57): `0` for the zero series, `c.number` for a
+regular cone, `10` when the input is not a cone. -/
 def coneNumber (cone : Str) : Nat :=
-  match coneRaw cone with
-  | '0' :: _ :: _ => 0
-  | raw => (readNat raw).getD 10
+  match parseCone cone with
+  | none => 10
+  | some c => match c.series with
+    | .zero => 0
+    | .regular => c.number
 
-/-- `get_limit_formulas(cone)`: the first candidate key with a usable row; the default table when
-none has one. -/
+/-- `get_limit_formulas(cone)`: look up the canonical cone key, or fall back to `defaultTable`. -/
 def resolveTable (cone : Str) : RangeTable :=
   match (coneCandidates cone).findSome? findTable with
   | some table => table

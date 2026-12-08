@@ -493,43 +493,189 @@ theorem resolveTable_default (cone : Str) (h : ∀ k ∈ coneCandidates cone, k 
   unfold resolveTable
   rw [hf]
 
-/-- For a text of digits the candidates are the key as written and, when it differs, the key of
-the number without leading zeros. -/
-theorem coneCandidates_digits (cone : Str) (hd : isDigits (coneRaw cone) = true) :
-    coneCandidates cone =
-      (if coneKeyRaw (coneRaw cone) = coneKeyNat (digitsNat (coneRaw cone)) then
-        [coneKeyRaw (coneRaw cone)]
-      else [coneKeyRaw (coneRaw cone), coneKeyNat (digitsNat (coneRaw cone))]) := by
-  simp only [coneCandidates, hd, ite_true]
+theorem mkCone_bounds {series : ConeSeries} {n : Nat} {half : Bool} {c : Cone}
+    (h : mkCone series n half = some c) :
+    (c.series = ConeSeries.zero → 1 ≤ c.number ∧ c.number ≤ zeroMax ∧ (c.half = true → c.number < zeroMax)) ∧
+    (c.series = ConeSeries.regular → 1 ≤ c.number ∧ c.number ≤ regularMax ∧ (c.half = true → c.number < regularMax)) := by
+  unfold mkCone at h
+  unfold zeroMax regularMax at *
+  dsimp only at h
+  cases series with
+  | zero =>
+    dsimp only at h
+    by_cases hbad : n < 1 ∨ 22 < n ∨ (half = true ∧ n = 22)
+    · rw [ite_eq_left hbad] at h; cases h
+    · rw [ite_eq_right hbad] at h
+      have hc := Option.some.inj h; subst hc; dsimp only
+      exact ⟨fun _ => ⟨by omega, by omega, fun hh => by simp only [hh, true_and] at hbad; omega⟩,
+        fun hs => ConeSeries.noConfusion hs⟩
+  | regular =>
+    dsimp only at h
+    by_cases hbad : n < 1 ∨ 42 < n ∨ (half = true ∧ n = 42)
+    · rw [ite_eq_left hbad] at h; cases h
+    · rw [ite_eq_right hbad] at h
+      have hc := Option.some.inj h; subst hc; dsimp only
+      exact ⟨fun hs => ConeSeries.noConfusion hs,
+        fun _ => ⟨by omega, by omega, fun hh => by simp only [hh, true_and] at hbad; omega⟩⟩
 
-/-- **Zero, not ten.** A cone text whose raw digits start with `0` followed by another digit
-reads as cone 0 for the surface thresholds (outside this spec), while its ranges still come
-from the number without the zeros when that cone is in the table. -/
-theorem coneNumber_leading_zero (cone : Str) (c : Char) (cs : List Char)
-    (h : coneRaw cone = '0' :: c :: cs) : coneNumber cone = 0 := by
-  rw [coneNumber, h]
-  rfl
+/-- Every parsed cone lies in its series' Orton bounds (`1..22` for zero series, `1..42` for regular). -/
+theorem parseCone_bounds {s : Str} {c : Cone} (h : parseCone s = some c) :
+    (c.series = ConeSeries.zero → 1 ≤ c.number ∧ c.number ≤ zeroMax ∧ (c.half = true → c.number < zeroMax)) ∧
+    (c.series = ConeSeries.regular → 1 ≤ c.number ∧ c.number ≤ regularMax ∧ (c.half = true → c.number < regularMax)) := by
+  unfold parseCone at h
+  dsimp only at h
+  by_cases hneg : (trimAscii (lowerAll s)).take 4 ≠ ['c', 'o', 'n', 'e'] ∧ (trimAscii (lowerAll s)).head? = some '-'
+  · rw [ite_eq_left hneg] at h; cases h
+  · rw [ite_eq_right hneg] at h
+    cases hsp : splitHalfSuffix (if (trimAscii (lowerAll s)).take 4 = ['c', 'o', 'n', 'e'] then stripChars [' ', '-', '_', '#'] ((trimAscii (lowerAll s)).drop 4) else if (trimAscii (lowerAll s)).head? = some '-' then [] else stripChars [' ', '_', '#'] (trimAscii (lowerAll s))) with
+    | mk stem half =>
+      rw [hsp] at h
+      dsimp only at h
+      split at h
+      · cases h
+      · split at h
+        · cases h
+        · exact mkCone_bounds h
+      · split at h
+        · cases h
+        · exact mkCone_bounds h
 
-/-- An empty or blank text, or a bare "cone", reads as 10. -/
-theorem coneNumber_blank : coneNumber [] = 10 := by decide
-theorem coneNumber_cone : coneNumber ['c', 'o', 'n', 'e'] = 10 := by decide
-theorem coneNumber_digits : coneNumber ['6'] = 6 := by decide
-theorem coneNumber_pluses : coneNumber ['+', '6'] = 6 := by decide
-theorem coneNumber_word : coneNumber ['c', 'o', 'n', 'e', ' ', '1', '2'] = 12 := by decide
-theorem coneNumber_lower : coneNumber ['C', 'O', 'N', 'E', ' ', '6'] = 6 := by decide
-theorem coneNumber_leading : coneNumber ['0', '1', '0'] = 0 := by decide
-theorem coneNumber_text : coneNumber ['a', 'b', 'c'] = 10 := by decide
+/-- Any input that `parseCone` rejects reads as cone 10. -/
+theorem coneNumber_of_none {s : Str} (h : parseCone s = none) : coneNumber s = 10 := by
+  unfold coneNumber; rw [h]
 
-/-- The declared table, resolved as the Python resolves it (the differential test checks each
-against `get_limit_formulas` on master 5e327ec3). -/
+/-- Every zero-series cone reads as 0 in `_cone_threshold_number`. -/
+theorem coneNumber_of_zero {s : Str} {c : Cone} (h : parseCone s = some c)
+    (hz : c.series = ConeSeries.zero) : coneNumber s = 0 := by
+  unfold coneNumber; rw [h]; dsimp only; rw [hz]
+
+/-- Every regular-series cone (including half cones) reads as its whole number. -/
+theorem coneNumber_of_regular {s : Str} {c : Cone} (h : parseCone s = some c)
+    (hr : c.series = ConeSeries.regular) : coneNumber s = c.number := by
+  unfold coneNumber; rw [h]; dsimp only; rw [hr]
+
+/-- Every cone number returned by `coneNumber` is either `0` (zero series) or in `1..42`. -/
+theorem coneNumber_bounds (s : Str) :
+    coneNumber s = 0 ∨ (1 ≤ coneNumber s ∧ coneNumber s ≤ regularMax) := by
+  cases hp : parseCone s with
+  | none =>
+    rw [coneNumber_of_none hp]
+    right
+    decide
+  | some c =>
+    have hb := parseCone_bounds hp
+    cases hs : c.series with
+    | zero =>
+      left
+      exact coneNumber_of_zero hp hs
+    | regular =>
+      right
+      rw [coneNumber_of_regular hp hs]
+      have hr := hb.2 hs
+      exact ⟨hr.1, hr.2.1⟩
+
+private theorem char_48_add_ne_zero : ∀ m : Nat, 0 < m → m < 10 → Char.ofNat (48 + m) ≠ '0'
+  | 1, _, _ => by decide
+  | 2, _, _ => by decide
+  | 3, _, _ => by decide
+  | 4, _, _ => by decide
+  | 5, _, _ => by decide
+  | 6, _, _ => by decide
+  | 7, _, _ => by decide
+  | 8, _, _ => by decide
+  | 9, _, _ => by decide
+  | 0, hm, _ => by omega
+  | _ + 10, _, hlt => by omega
+
+theorem natDigitsAux_head_ne_zero :
+    ∀ (fuel m : Nat) (acc : Str), 0 < m → m ≤ fuel →
+      ∃ d ds, natDigitsAux fuel m acc = d :: ds ∧ d ≠ '0'
+  | 0, m, _, hm, hle => by omega
+  | fuel + 1, m, acc, hm, hle => by
+    unfold natDigitsAux
+    split
+    · rename_i hlt
+      exact ⟨Char.ofNat (48 + m), acc, rfl, char_48_add_ne_zero m hm hlt⟩
+    · rename_i hge
+      exact natDigitsAux_head_ne_zero fuel (m / 10) (Char.ofNat (48 + m % 10) :: acc)
+        (by omega) (by omega)
+
+theorem natDigits_head_ne_zero {n : Nat} (hn : 1 ≤ n) :
+    ∃ d ds, natDigits n = d :: ds ∧ d ≠ '0' := by
+  cases n with
+  | zero => omega
+  | succ m =>
+    unfold natDigits
+    exact natDigitsAux_head_ne_zero (m + 1) (m + 1) [] (by omega) (Nat.le_refl _)
+
+/-- Canonical keys of a zero-series cone (`cone_0...`) and a regular cone never collide. -/
+theorem coneKey_zero_ne_regular {c1 c2 : Cone} (h1 : c1.series = ConeSeries.zero)
+    (h2 : c2.series = ConeSeries.regular) (hp : 1 ≤ c2.number) :
+    coneKey c1 ≠ coneKey c2 := by
+  unfold coneKey coneText
+  rw [h1, h2]
+  obtain ⟨d, ds, hnat, hd⟩ := natDigits_head_ne_zero hp
+  rw [hnat]
+  intro heq
+  cases hc1 : c1.half <;> cases hc2 : c2.half
+  · simp only [hc1, hc2, Bool.false_eq_true, ite_false, List.cons_append, List.nil_append] at heq
+    exact hd (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj heq).2).2).2).2).2).1.symm
+  · simp only [hc1, hc2, Bool.false_eq_true, ite_false, ite_true, List.cons_append] at heq
+    exact hd (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj heq).2).2).2).2).2).1.symm
+  · simp only [hc1, hc2, Bool.false_eq_true, ite_false, ite_true, List.cons_append] at heq
+    exact hd (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj heq).2).2).2).2).2).1.symm
+  · simp only [hc1, hc2, ite_true, List.cons_append] at heq
+    exact hd (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj (List.cons.inj heq).2).2).2).2).2).1.symm
+
+/-- For a valid cone, `coneCandidates` holds the single canonical key `[coneKey c]`. -/
+theorem coneCandidates_of_some {s : Str} {c : Cone} (h : parseCone s = some c) :
+    coneCandidates s = [coneKey c] := by
+  unfold coneCandidates; rw [h]
+
+/-- For an invalid cone text, `coneCandidates` is empty. -/
+theorem coneCandidates_of_none {s : Str} (h : parseCone s = none) :
+    coneCandidates s = [] := by
+  unfold coneCandidates; rw [h]
+
+/-- Key edge cases for `coneNumber` (including Security #15789 divergences `"cone 0"`, `"+6"`, `"-6"`,
+zero series, half cones, and out-of-range inputs). -/
+theorem coneNumber_examples :
+    coneNumber [] = 10 ∧
+    coneNumber ['c', 'o', 'n', 'e'] = 10 ∧
+    coneNumber ['c', 'o', 'n', 'e', ' ', '0'] = 10 ∧
+    coneNumber ['0'] = 10 ∧
+    coneNumber ['0', '0'] = 10 ∧
+    coneNumber ['6'] = 6 ∧
+    coneNumber ['+', '6'] = 10 ∧
+    coneNumber ['-', '6'] = 10 ∧
+    coneNumber ['c', 'o', 'n', 'e', ' ', '-', '6'] = 6 ∧
+    coneNumber ['c', 'o', 'n', 'e', ' ', '1', '2'] = 12 ∧
+    coneNumber ['C', 'O', 'N', 'E', ' ', '6'] = 6 ∧
+    coneNumber ['#', '4'] = 4 ∧
+    coneNumber ['0', '4'] = 0 ∧
+    coneNumber ['0', '6'] = 0 ∧
+    coneNumber ['0', '1', '0'] = 0 ∧
+    coneNumber ['0', '2', '2'] = 0 ∧
+    coneNumber ['0', '2', '3'] = 10 ∧
+    coneNumber ['4', '2'] = 42 ∧
+    coneNumber ['4', '3'] = 10 ∧
+    coneNumber ['5', '.', '5'] = 5 ∧
+    coneNumber ['5', Char.ofNat 189] = 5 ∧
+    coneNumber ['5', ' ', '1', '/', '2'] = 5 ∧
+    coneNumber ['0', '5', '.', '5'] = 0 ∧
+    coneNumber ['6', '.', '0'] = 10 ∧
+    coneNumber ['a', 'b', 'c'] = 10 := by
+  decide
+
+/-- Intermediate state (Commit 1: cone reader updated; limit resolution still key-lookup only). -/
 theorem resolveTable_examples :
     resolveTable ['6'] = lookupKey cone6 ∧
     resolveTable ['C', 'O', 'N', 'E', ' ', '6'] = lookupKey cone6 ∧
-    resolveTable ['0', '6'] = lookupKey cone6 ∧
     resolveTable ['0', '4'] = lookupKey cone04 ∧
-    resolveTable ['-','6'] = lookupKey cone6 ∧
-    resolveTable [] = lookupKey cone10 ∧
-    resolveTable ['0', '1', '0'] = lookupKey cone10 ∧
+    resolveTable ['0', '6'] = defaultTable ∧
+    resolveTable ['-', '6'] = defaultTable ∧
+    resolveTable [] = defaultTable ∧
+    resolveTable ['0', '1', '0'] = defaultTable ∧
     resolveTable ['4'] = defaultTable ∧
     resolveTable ['+', '6'] = defaultTable ∧
     resolveTable ['c', 'o', 'n', 'e', ' ', '1', '2'] = defaultTable ∧
