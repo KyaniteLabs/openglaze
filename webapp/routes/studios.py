@@ -107,6 +107,12 @@ def get_studio_detail(studio_id):
     if not _studios_available():
         return jsonify({"error": "Not available"}), 503
 
+    user_id, _ = _get_studio_user()
+    if not user_id:
+        return jsonify({"error": "Authentication required"}), 401
+    if not g.studio_manager.is_member(studio_id, user_id):
+        return jsonify({"error": "Not a member of this studio"}), 403
+
     studio = g.studio_manager.get_studio(studio_id)
     if not studio:
         return jsonify({"error": "Studio not found"}), 404

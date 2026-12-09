@@ -151,3 +151,21 @@ def test_anonymous_cannot_claim_or_release(client):
     base = "/api/studios/any-studio"
     assert _post(client, f"{base}/lab-queue/{combo_id}/claim").status_code == 401
     assert _post(client, f"{base}/lab-queue/{combo_id}/release").status_code == 401
+
+
+def test_studio_detail_requires_membership_to_read_invite_code(client):
+    member = _login(client, "Studio Member")
+    outsider = _login(client, "Other Studio Member")
+    studio = _studio(client, member)
+    url = f"/api/studios/{studio['id']}"
+
+    anonymous = client.get(url)
+    assert anonymous.status_code == 401
+
+    forbidden = client.get(url, headers=_auth(outsider))
+    assert forbidden.status_code == 403
+    assert "invite_code" not in json.loads(forbidden.data)
+
+    allowed = client.get(url, headers=_auth(member))
+    assert allowed.status_code == 200
+    assert json.loads(allowed.data)["invite_code"] == studio["invite_code"]
