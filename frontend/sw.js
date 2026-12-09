@@ -1,7 +1,7 @@
 // Bump whenever a file in STATIC_ASSETS changes: the fetch handler serves
 // same-origin assets cache-first, so only a new cache name replaces old copies
 // already stored in a visitor's browser.
-const CACHE_NAME = 'openglaze-v6';
+const CACHE_NAME = 'openglaze-v7';
 
 const STATIC_ASSETS = [
     '/',

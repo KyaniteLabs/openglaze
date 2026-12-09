@@ -61,6 +61,25 @@ const API = {
         return await this._fetch('/progress');
     },
 
+    async getPredictionCombos() {
+        return await this._fetch('/combinations?type=user-prediction');
+    },
+
+    async createPrediction(comboId, predictedOutcome, confidence) {
+        return await this._fetch('/predictions', {
+            method: 'POST',
+            body: JSON.stringify({
+                combo_id: comboId,
+                predicted_outcome: predictedOutcome,
+                confidence,
+            }),
+        });
+    },
+
+    async getPredictionLeaderboard() {
+        return await this._fetch('/predictions/leaderboard');
+    },
+
     async createCombination(data) {
         const result = await this._fetch('/combinations', {
             method: 'POST',

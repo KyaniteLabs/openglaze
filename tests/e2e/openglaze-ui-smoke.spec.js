@@ -88,6 +88,28 @@ test('OpenGlaze UI smoke', async () => {
   await expect(page.locator('.studio-panel')).toHaveCount(0);
   await expect(page.locator('#pt-bar-text')).not.toHaveText('Loading...');
 
+  // Regression (audit ledger row 13): Predictions highlighted its sidebar tab
+  // but left the previous Studio panel on screen — switchView() had no branch
+  // for 'predictions'. The destination must render its own Prediction Market
+  // panel, load the leaderboard, and clear Studio + stale Predictions state.
+  await page.click('[data-view="studio"]');
+  await page.waitForTimeout(250);
+  await expect(page.locator('.studio-panel')).toHaveCount(1);
+
+  await page.click('[data-view="predictions"]');
+  await expect(page.locator('.prediction-market')).toBeVisible();
+  await expect(page.locator('.pred-title')).toHaveText('Prediction Market');
+  await expect(page.locator('[data-view="predictions"]')).toHaveClass(/active/);
+  await expect(page.locator('.studio-panel')).toHaveCount(0);
+  await expect(page.locator('#pred-leaderboard')).not.toContainText('Loading...');
+  await expect(page.locator('#pred-leaderboard .pred-lb-table')).toBeVisible();
+
+  await page.click('.pred-submit');
+  await expect(page.locator('#pred-result')).toBeVisible();
+  await page.click('[data-view="canvas"]');
+  await page.click('[data-view="predictions"]');
+  await expect(page.locator('#pred-result')).toBeHidden();
+
   await page.click('.search-trigger');
   await page.waitForTimeout(250);
   await page.keyboard.press('Escape');
