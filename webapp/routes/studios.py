@@ -204,7 +204,7 @@ def release_combo(studio_id, combo_id):
     if not g.studio_manager.is_member(studio_id, user_id):
         return jsonify({"error": "Not a member of this studio"}), 403
 
-    if g.studio_manager.release_combo(studio_id, combo_id):
+    if g.studio_manager.release_combo(studio_id, combo_id, user_id):
         return jsonify({"success": True})
     return jsonify({"error": "Not claimed or already released"}), 404
 

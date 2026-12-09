@@ -336,17 +336,29 @@ class StudioManager:
             claimed_by_name=display_name,
         )
 
-    def release_combo(self, studio_id: str, combination_id: int) -> bool:
-        """Release a claimed combo back to the pool."""
+    def release_combo(
+        self, studio_id: str, combination_id: int, user_id: Optional[str] = None
+    ) -> bool:
+        """Release a claim; authenticated callers may release their own or an admin may release any."""
         conn = self._get_connection()
         cursor = conn.cursor()
 
-        affected = claims.apply(
-            cursor,
-            "release",
-            "studio_id = ? AND combination_id = ?",
-            (studio_id, combination_id),
-        )
+        where_sql = "studio_id = ? AND combination_id = ?"
+        params: tuple = (studio_id, combination_id)
+        if user_id is not None:
+            cursor.execute(
+                "SELECT role FROM studio_members WHERE studio_id = ? AND user_id = ?",
+                (studio_id, user_id),
+            )
+            member = cursor.fetchone()
+            if not member:
+                conn.close()
+                return False
+            if member["role"] != "admin":
+                where_sql += " AND assigned_to = ?"
+                params += (user_id,)
+
+        affected = claims.apply(cursor, "release", where_sql, params)
         conn.commit()
         conn.close()
         return affected > 0
