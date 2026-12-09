@@ -9,6 +9,13 @@ import pytest
 import json
 from unittest.mock import patch
 
+IP_COUNTER = iter(range(1, 250))
+
+
+def _ip() -> str:
+    # The process-global rate limiter is bucketed by client IP across tests.
+    return f"10.46.0.{next(IP_COUNTER)}"
+
 
 @pytest.fixture
 def app(test_db_path):
@@ -34,7 +41,10 @@ def app(test_db_path):
 
 @pytest.fixture
 def client(app):
-    return app.test_client()
+    with patch.dict("os.environ", {"TRUSTED_PROXY": "127.0.0.1"}):
+        test_client = app.test_client()
+        test_client.environ_base["HTTP_X_FORWARDED_FOR"] = _ip()
+        yield test_client
 
 
 class TestHealthRoute:
