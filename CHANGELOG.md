@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Tertiary text (placeholder lines, field labels, hints and table headers drawn
+  in the app's lightest grey) now meets WCAG 2.2 AA. The shared grey was
+  2.39-2.78:1 on the page's white and warm-tinted surfaces; it is now
+  `#737373` (4.74:1 on white), and the labels that sit on the warm tints use
+  the lightest grey that clears 4.5:1 on each tint. The service-worker cache is
+  bumped to `openglaze-v6` so returning visitors receive the new styles.
 - The Progress sidebar destination now renders its own Progress Dashboard
   (progress bar, tested/total counts, stage breakdown) instead of leaving the
   previous view's content on screen; `switchView()` handles `progress`, the
