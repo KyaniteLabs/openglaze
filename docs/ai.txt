@@ -7,7 +7,7 @@ Website: https://kyanitelabs.github.io/openglaze/
 Repository: https://github.com/KyaniteLabs/openglaze
 License: MIT
 Author: simongonzalezdc
-Current verified test count: 139 automated tests
+Current verified test count: 746 tests passed (7 skipped)
 Supported default deployment: Docker + Flask + SQLite volumes
 Experimental services: PostgreSQL/Ory Kratos compose profiles exist, but PostgreSQL is not the supported default application data path yet.
 

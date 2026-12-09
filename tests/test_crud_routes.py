@@ -9,6 +9,13 @@ import pytest
 import json
 from unittest.mock import patch
 
+IP_COUNTER = iter(range(1, 250))
+
+
+def _ip() -> str:
+    # The process-global rate limiter is bucketed by client IP across tests.
+    return f"10.46.0.{next(IP_COUNTER)}"
+
 
 @pytest.fixture
 def app(test_db_path):
@@ -34,7 +41,10 @@ def app(test_db_path):
 
 @pytest.fixture
 def client(app):
-    return app.test_client()
+    with patch.dict("os.environ", {"TRUSTED_PROXY": "127.0.0.1"}):
+        test_client = app.test_client()
+        test_client.environ_base["HTTP_X_FORWARDED_FOR"] = _ip()
+        yield test_client
 
 
 class TestHealthRoute:
@@ -86,6 +96,50 @@ class TestGlazeRoutes:
     def test_create_glaze_no_data(self, client):
         resp = client.post("/api/glazes", content_type="application/json")
         assert resp.status_code == 400
+
+    @pytest.mark.parametrize("color", ["123", "#abcd", "A1b2C3", "#01234567", ""])
+    def test_create_glaze_accepts_hex_colors(self, client, color):
+        resp = client.post(
+            "/api/glazes",
+            data=json.dumps({"name": f"Hex {color}", "hex": color}),
+            content_type="application/json",
+        )
+        assert resp.status_code == 201, resp.data
+
+    @pytest.mark.parametrize(
+        "color", ["12345", "1234567", "red", "#123xyz", 123, ["fff"]]
+    )
+    def test_create_glaze_rejects_non_hex_colors(self, client, color):
+        resp = client.post(
+            "/api/glazes",
+            data=json.dumps({"name": "Invalid Hex", "hex": color}),
+            content_type="application/json",
+        )
+        assert resp.status_code == 400
+        assert "hex must be empty" in json.loads(resp.data)["error"]
+
+    def test_create_glaze_accepts_recipe_object(self, client):
+        recipe = {"Silica": 50, "Feldspar": 50}
+        created = client.post(
+            "/api/glazes",
+            data=json.dumps({"name": "Structured Recipe", "recipe": recipe}),
+            content_type="application/json",
+        )
+        assert created.status_code == 201, created.data
+
+        fetched = client.get(f"/api/glazes/{json.loads(created.data)['id']}")
+        assert fetched.status_code == 200
+        assert json.loads(fetched.data)["recipe"] == json.dumps(recipe)
+
+        update_recipe = {"Silica": 61}
+        updated = client.put(
+            f"/api/glazes/{json.loads(created.data)['id']}",
+            data=json.dumps({"recipe": update_recipe}),
+            content_type="application/json",
+        )
+        assert updated.status_code == 200, updated.data
+        fetched = client.get(f"/api/glazes/{json.loads(created.data)['id']}")
+        assert json.loads(fetched.data)["recipe"] == json.dumps(update_recipe)
 
     def test_update_glaze(self, client):
         resp = client.put(

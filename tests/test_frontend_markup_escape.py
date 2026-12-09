@@ -11,9 +11,8 @@ Two contracts guard the fix:
    (badge classes, loop variables, structural ``map``/``join`` calls whose own
    interpolations are checked the same way).
 2. ``safeHTML()`` in app.js is the only sanitizer entry point: components do not
-   call ``DOMPurify`` directly (the old inline fallbacks returned the raw string
-   when the CDN script failed to load), and ``safeHTML()`` itself falls back to
-   text when DOMPurify is absent.
+   call ``DOMPurify`` directly. Trusted templates keep their already-escaped
+   structure without the optional CDN; rich assistant output falls back to text.
 
 ``tests/test_names_as_text_browser.py`` proves the behaviour in a real browser
 where Playwright is installed; CI has no browser, so this file is the gate that
@@ -348,14 +347,15 @@ def _safehtml_body(app: str) -> str:
     return app[start : app.index("\n}\n", start) + 3]
 
 
-def test_safehtml_falls_back_to_text_and_keeps_option_and_button():
+def test_safehtml_keeps_trusted_templates_and_text_fallback_for_rich_output():
     app = _source("app.js")
     assert len(re.findall(r"^function safeHTML\(", app, re.M)) == 1
     body = _safehtml_body(app)
+    assert "if (!rich) return str;" in body
     assert "el.textContent = str;" in body
     assert "return el.innerHTML;" in body
     for tag in ("'option'", "'button'"):
-        assert tag in body, tag
+        assert tag in body
 
 
 def test_index_html_pins_dompurify_with_an_integrity_hash():
@@ -368,6 +368,16 @@ def test_index_html_pins_dompurify_with_an_integrity_hash():
     assert re.search(r"dompurify@\d+\.\d+\.\d+/dist/purify\.min\.js", tag), tag
     assert not re.search(r"dompurify@3/", tag), tag
     # sha384 is 48 bytes, which is 64 base64 characters without padding.
+    assert re.search(r'integrity="sha384-[A-Za-z0-9+/]{64}"', tag), tag
+    assert 'crossorigin="anonymous"' in tag, tag
+
+
+def test_index_html_pins_marked_with_an_integrity_hash():
+    html = (FRONTEND.parent / "index.html").read_text(encoding="utf-8")
+    tags = re.findall(r"<script[^>]*marked[^>]*>", html)
+    assert len(tags) == 1, tags
+    tag = tags[0]
+    assert "marked@15.0.12/marked.min.js" in tag, tag
     assert re.search(r'integrity="sha384-[A-Za-z0-9+/]{64}"', tag), tag
     assert 'crossorigin="anonymous"' in tag, tag
 

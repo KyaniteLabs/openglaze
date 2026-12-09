@@ -151,3 +151,61 @@ def test_anonymous_cannot_claim_or_release(client):
     base = "/api/studios/any-studio"
     assert _post(client, f"{base}/lab-queue/{combo_id}/claim").status_code == 401
     assert _post(client, f"{base}/lab-queue/{combo_id}/release").status_code == 401
+
+
+def test_only_claim_owner_or_admin_can_release_claim(client):
+    admin = _login(client, "Studio Admin")
+    member = _login(client, "Studio Member")
+    peer = _login(client, "Studio Peer")
+    studio = _studio(client, admin)
+    for token in (member, peer):
+        joined = _post(
+            client,
+            "/api/studios/join",
+            {"invite_code": studio["invite_code"]},
+            token=token,
+        )
+        assert joined.status_code == 200, joined.data
+
+    combo_id = _combo_id(client, "Claim Owner Check")
+    claim = _post(
+        client,
+        f"/api/studios/{studio['id']}/lab-queue/{combo_id}/claim",
+        token=member,
+    )
+    assert claim.status_code == 201, claim.data
+    release_url = f"/api/studios/{studio['id']}/lab-queue/{combo_id}/release"
+
+    forbidden = _post(client, release_url, token=peer)
+    assert forbidden.status_code == 404
+    assert json.loads(forbidden.data)["error"] == "Not claimed or already released"
+
+    owner_release = _post(client, release_url, token=member)
+    assert owner_release.status_code == 200, owner_release.data
+
+    claim = _post(
+        client,
+        f"/api/studios/{studio['id']}/lab-queue/{combo_id}/claim",
+        token=member,
+    )
+    assert claim.status_code == 201, claim.data
+    admin_release = _post(client, release_url, token=admin)
+    assert admin_release.status_code == 200, admin_release.data
+
+
+def test_studio_detail_requires_membership_to_read_invite_code(client):
+    member = _login(client, "Studio Member")
+    outsider = _login(client, "Other Studio Member")
+    studio = _studio(client, member)
+    url = f"/api/studios/{studio['id']}"
+
+    anonymous = client.get(url)
+    assert anonymous.status_code == 401
+
+    forbidden = client.get(url, headers=_auth(outsider))
+    assert forbidden.status_code == 403
+    assert "invite_code" not in json.loads(forbidden.data)
+
+    allowed = client.get(url, headers=_auth(member))
+    assert allowed.status_code == 200
+    assert json.loads(allowed.data)["invite_code"] == studio["invite_code"]

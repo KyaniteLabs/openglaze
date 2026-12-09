@@ -113,7 +113,9 @@ def test_ai_files_are_truthful_and_answer_engine_ready():
     llms_full = (DOCS / "llms-full.txt").read_text()
 
     for content in (ai, llms, llms_full):
-        assert "139 automated tests" in content
+        assert "746 tests passed" in content
+        assert "7 skipped" in content
+        assert "139 automated tests" not in content
         assert "PostgreSQL" not in content or "experimental" in content
         assert "SQLite or PostgreSQL" not in content
         assert "ceramic glaze calculator" in content.lower()
