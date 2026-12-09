@@ -372,6 +372,16 @@ def test_index_html_pins_dompurify_with_an_integrity_hash():
     assert 'crossorigin="anonymous"' in tag, tag
 
 
+def test_index_html_pins_marked_with_an_integrity_hash():
+    html = (FRONTEND.parent / "index.html").read_text(encoding="utf-8")
+    tags = re.findall(r"<script[^>]*marked[^>]*>", html)
+    assert len(tags) == 1, tags
+    tag = tags[0]
+    assert "marked@15.0.12/marked.min.js" in tag, tag
+    assert re.search(r'integrity="sha384-[A-Za-z0-9+/]{64}"', tag), tag
+    assert 'crossorigin="anonymous"' in tag, tag
+
+
 def test_escapehtml_escapes_markup_characters():
     app = _source("app.js")
     body = app[app.index("function escapeHTML(") :]
