@@ -244,11 +244,11 @@ def test_panel_renders_the_name_as_text(base_url):
         manager.stop()
 
 
-def test_studio_board_renders_the_names_as_text(base_url):
+def test_studio_board_renders_the_names_as_text_without_sanitizer(base_url):
     _, invite_code = _seed(base_url)
-    manager, browser, page = _open(base_url)
+    manager, browser, page = _open(base_url, block_cdn=True)
     try:
-        # A member signs in and joins through the real forms.
+        assert not page.purify_loaded, "test must exercise the no-CDN fallback"
         page.click('[data-view="studio"]')
         page.fill("#studio-display-name", "Member")
         page.click("#studio-login-btn")
