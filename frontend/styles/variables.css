@@ -23,7 +23,13 @@
     /* Text */
     --text-primary: #2D2A26;
     --text-secondary: #6B6B6B;
-    --text-tertiary: #9B9B9B;
+    --text-tertiary: #737373;
+    /* Tertiary text on the warm tints, where the app-wide grey is still under WCAG AA (4.5:1)
+       for normal text: 4.44:1 on --cream and 4.07:1 on --cream-dark. Each surface takes the
+       lightest neutral that clears 4.5:1 there. On --cream-dark that is one hex step from
+       --text-secondary, so that tint carries no distinct tertiary and uses the secondary. */
+    --text-tertiary-on-cream: #727272;
+    --text-tertiary-on-cream-dark: var(--text-secondary);
 
     /* Spacing (8px grid) */
     --space-1: 0.25rem;

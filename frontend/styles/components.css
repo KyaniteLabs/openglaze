@@ -477,7 +477,8 @@
     padding: var(--space-2) var(--space-3);
     margin: var(--space-2) var(--space-4);
     font-size: 0.85em;
-    color: var(--text-tertiary, #666);
+    /* 4.54:1 on the #f5f3f0 tint below; the app-wide tertiary grey reaches only 4.28:1 there. */
+    color: #6F6F6F;
     border-left: 3px solid var(--accent, #a0785a);
     background: var(--bg-secondary, #f5f3f0);
     border-radius: 0 4px 4px 0;
@@ -548,7 +549,7 @@
     border: none;
     border-radius: 50%;
     background: var(--cream-dark);
-    color: var(--text-tertiary);
+    color: var(--text-tertiary-on-cream-dark);
     font-size: var(--text-sm);
     cursor: pointer;
     flex-shrink: 0;
@@ -1286,7 +1287,7 @@
 
 .photo-upload-hint {
     font-size: var(--text-xs);
-    color: var(--text-tertiary);
+    color: var(--text-tertiary-on-cream);
     margin-top: var(--space-2);
 }
 

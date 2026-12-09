@@ -141,7 +141,7 @@ def _seed(base_url):
     return combo["id"], studio["invite_code"]
 
 
-def _open(base_url):
+def _open(base_url, block_cdn=False):
     from playwright.sync_api import Error as BrowserError
     from playwright.sync_api import sync_playwright
 
@@ -154,7 +154,9 @@ def _open(base_url):
     client_ip = _ip()
 
     def same_origin_headers(route):
-        if route.request.url.startswith(base_url):
+        if block_cdn and "cdn.jsdelivr.net" in route.request.url:
+            route.abort()
+        elif route.request.url.startswith(base_url):
             route.continue_(
                 headers={**route.request.headers, "X-Forwarded-For": client_ip}
             )
@@ -242,11 +244,11 @@ def test_panel_renders_the_name_as_text(base_url):
         manager.stop()
 
 
-def test_studio_board_renders_the_names_as_text(base_url):
+def test_studio_board_renders_the_names_as_text_without_sanitizer(base_url):
     _, invite_code = _seed(base_url)
-    manager, browser, page = _open(base_url)
+    manager, browser, page = _open(base_url, block_cdn=True)
     try:
-        # A member signs in and joins through the real forms.
+        assert not page.purify_loaded, "test must exercise the no-CDN fallback"
         page.click('[data-view="studio"]')
         page.fill("#studio-display-name", "Member")
         page.click("#studio-login-btn")
@@ -286,10 +288,9 @@ def test_glaze_autocomplete_renders_the_name_as_text(base_url):
 
 def test_glaze_grid_renders_the_name_as_text(base_url):
     _seed(base_url)
-    manager, browser, page = _open(base_url)
+    manager, browser, page = _open(base_url, block_cdn=True)
     try:
-        if not page.purify_loaded:
-            pytest.skip("the sanitizer CDN did not load; the grid needs it")
+        assert not page.purify_loaded, "test must exercise the no-CDN fallback"
         page.evaluate("switchView('glazes')")
         page.wait_for_selector(".glaze-detail-card", timeout=15000)
         _assert_name_is_text(page, "#canvas", NAME)

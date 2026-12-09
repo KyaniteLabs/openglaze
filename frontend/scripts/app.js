@@ -39,10 +39,9 @@ function safeColor(value, fallback = '#ccc') {
     return /^#[0-9a-f]{3,8}$/i.test(hex) ? hex : fallback;
 }
 
-// Sanitize HTML to prevent XSS — uses DOMPurify if available, else returns the
-// string as text. The allow-list covers the app's own templates (glaze grid,
-// studio panel, badges, prediction select); `rich` switches to DOMPurify's own
-// defaults for markdown-rendered assistant text.
+// Trusted app templates are built with escaped dynamic values, so they keep
+// their structure if the optional sanitizer is unavailable. Rich assistant
+// markup has no such trust boundary and must degrade to text.
 function safeHTML(str, rich = false) {
     if (typeof DOMPurify !== 'undefined') {
         if (rich) {
@@ -53,6 +52,7 @@ function safeHTML(str, rich = false) {
             ALLOWED_ATTR: ['class', 'style', 'href', 'title', 'id', 'value']
         });
     }
+    if (!rich) return str;
     const el = document.createElement('div');
     el.textContent = str;
     return el.innerHTML;
