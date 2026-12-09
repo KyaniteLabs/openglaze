@@ -1,0 +1,15 @@
+name = "OpenGlaze"
+version = "0.1.0"
+defaultTargets = ["OpenGlaze"]
+
+[[lean_lib]]
+name = "OpenGlaze"
+
+[[lean_exe]]
+name = "openglaze-spec"
+root = "Main"
+
+[[lean_exe]]
+name = "openglaze-audit"
+root = "Audit"
+supportInterpreter = true

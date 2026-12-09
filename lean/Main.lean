@@ -1,0 +1,90 @@
+/-
+Executable that runs the spec, for the differential test in `tests/lean/`.
+
+stdin, one case per line:
+  <cone> <OXIDE>=<numerator>/<denominator> ...
+  <cone>  is `-` for the empty text; `~` stands for a space. Only ASCII.
+  Values are the unity formula as exact numbers (the Python side sends the
+  exact value of each binary64 it compared).
+
+stdout, one line per case:
+  n=<cone number> t=<table> flags=<OXIDE>:<below|above>;...
+  `flags=-` when nothing is flagged. `ERR` when the line does not parse.
+
+`R lvl=<word> ...` (the overall-risk rule) answers `r=<overall risk>`.
+`U <OXIDE>=<num/den> ...` (the unity formula on a molar list, in input order) answers
+`f=<flux total as num/den> u=<OXIDE>:<num/den>;...`.
+-/
+import OpenGlaze.Spec
+
+open OpenGlaze
+
+/-- `-` is the empty text; `~` stands for a space. -/
+def coneOfField (s : String) : Str :=
+  if s == "-" then [] else s.toList.map fun c => if c == '~' then ' ' else c
+
+def qOfField (s : String) : Option Q := do
+  match s.splitOn "/" with
+  | [n, d] =>
+    let n ← n.toNat?
+    let d ← d.toNat?
+    guard (d ≠ 0)
+    pure (Q.mkQ n d)
+  | _ => failure
+
+/-- Every field must be `OXIDE=num/den`; a malformed field makes the whole case fail. -/
+def pairOf (f : String) : Option (String × Q) :=
+  match f.splitOn "=" with
+  | [o, v] =>
+    match qOfField v with
+    | some q => some (o, q)
+    | none => none
+  | _ => none
+
+def pairsOf (fields : List String) : Option (List (String × Q)) := fields.mapM pairOf
+
+def vname : Verdict → String
+  | Verdict.below => "below"
+  | Verdict.ok => "ok"
+  | Verdict.above => "above"
+
+def handleRisk (rest : List String) : Option String :=
+  let levels := (rest.filterMap fun f =>
+    match f.splitOn "=" with
+    | ["lvl", w] => some w
+    | _ => none)
+  pure s!"r={overallRisk levels}"
+
+def showQ (q : Q) : String := s!"{q.num}/{q.den}"
+
+def handleUnity (rest : List String) : Option String := do
+  let moles ← pairsOf rest
+  let total := fluxTotal moles
+  let shown := (unity moles).map fun (o, q) => s!"{o}:{showQ q}"
+  pure s!"f={showQ total} u={String.intercalate ";" shown}"
+
+def handle (line : String) : Option String := do
+  match line.splitOn " " with
+  | "R" :: rest => handleRisk rest
+  | "U" :: rest => handleUnity rest
+  | coneField :: rest =>
+    let cone := coneOfField coneField
+    let kvs ← pairsOf rest
+    let vals : String → Q := fun o => (kvs.lookup o).getD 0
+    let res := resolveLimits cone
+    let flags := limitVerdicts res.table vals
+    let shown := (flags.map fun (o, v) => s!"{o}:{vname v}").foldr
+      (fun a acc => if acc.isEmpty then a else a ++ ";" ++ acc) ""
+    pure s!"n={coneNumber cone} t={res.source} flags={if shown.isEmpty then "-" else shown}"
+  | [] => failure
+
+/-- `R <level> ...` reports the overall risk of a list of level words. -/
+partial def loop (h : IO.FS.Stream) : IO Unit := do
+  let line ← h.getLine
+  if line.isEmpty then return
+  -- `getLine` keeps the line break; drop it and a carriage return.
+  let line := String.ofList (line.toList.filter fun c => c != '\n' && c != '\r')
+  IO.println ((handle line).getD "ERR")
+  loop h
+
+def main : IO Unit := do loop (← IO.getStdin)
