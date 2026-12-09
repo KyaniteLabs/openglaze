@@ -1,6 +1,7 @@
 """Glaze CRUD and UMF routes."""
 
 import logging
+import re
 import sqlite3
 
 from flask import Blueprint, g, jsonify, request
@@ -13,6 +14,18 @@ from webapp.helpers import require_auth_for_write
 logger = logging.getLogger(__name__)
 
 bp = Blueprint("glazes", __name__)
+_HEX_COLOR = re.compile(
+    r"#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"
+)
+
+
+def _hex_color_error(data: dict) -> str | None:
+    value = data.get("hex")
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or not _HEX_COLOR.fullmatch(value):
+        return "hex must be empty or a 3, 4, 6, or 8 digit hex color, optionally prefixed with #"
+    return None
 
 
 @bp.route("/api/glazes")
@@ -48,6 +61,9 @@ def create_glaze():
     data = request.json
     if not data:
         return jsonify({"error": "No data provided"}), 400
+    color_error = _hex_color_error(data)
+    if color_error:
+        return jsonify({"error": color_error}), 400
 
     glaze = Glaze.from_dict(data)
     if not isinstance(glaze.id, str) or not glaze.id.strip():
@@ -67,6 +83,9 @@ def update_glaze(glaze_id: str):
     data = request.json
     if not data:
         return jsonify({"error": "No data provided"}), 400
+    color_error = _hex_color_error(data)
+    if color_error:
+        return jsonify({"error": color_error}), 400
 
     success = g.glaze_manager.update(glaze_id, data)
     if success:

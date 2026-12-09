@@ -87,6 +87,27 @@ class TestGlazeRoutes:
         resp = client.post("/api/glazes", content_type="application/json")
         assert resp.status_code == 400
 
+    @pytest.mark.parametrize("color", ["123", "#abcd", "A1b2C3", "#01234567", ""])
+    def test_create_glaze_accepts_hex_colors(self, client, color):
+        resp = client.post(
+            "/api/glazes",
+            data=json.dumps({"name": f"Hex {color}", "hex": color}),
+            content_type="application/json",
+        )
+        assert resp.status_code == 201, resp.data
+
+    @pytest.mark.parametrize(
+        "color", ["12345", "1234567", "red", "#123xyz", 123, ["fff"]]
+    )
+    def test_create_glaze_rejects_non_hex_colors(self, client, color):
+        resp = client.post(
+            "/api/glazes",
+            data=json.dumps({"name": "Invalid Hex", "hex": color}),
+            content_type="application/json",
+        )
+        assert resp.status_code == 400
+        assert "hex must be empty" in json.loads(resp.data)["error"]
+
     def test_update_glaze(self, client):
         resp = client.put(
             "/api/glazes/glaze-1",
