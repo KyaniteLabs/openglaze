@@ -25,12 +25,18 @@
     gap: var(--space-4);
 }
 
+/* The brand is the page's one <h1>: every view stands under it, and until it was, the page had no h1 at all.
+   The last three lines keep it looking exactly as it did as a div — headings otherwise take a tighter tracking
+   and line height (typography.css), and the browser gives an h1 a margin. */
 .logo {
     display: flex;
     align-items: center;
     gap: var(--space-2);
     font-weight: 600;
     font-size: var(--text-lg);
+    margin: 0;
+    letter-spacing: inherit;
+    line-height: inherit;
 }
 
 .logo-mark {

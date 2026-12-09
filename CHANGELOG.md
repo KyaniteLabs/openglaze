@@ -16,6 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Stage rows are built as DOM nodes (keys stay inert text), and the
   service-worker cache is bumped to `openglaze-v5` so returning visitors on
   the previous cache receive the fix.
+- The combination panel's two formula cards no longer run past the panel's
+  edge on screens 481 px wide and up: two columns were being squeezed into a
+  scroll box narrower than their content on every viewport from 481 to
+  1440 px. They also no longer change places between loads. The base glaze's
+  card is always on the left and the top glaze's on the right, each labelled
+  Base or Top (one card, labelled Base + Top, when both roles use the same
+  glaze); the column rule now asks how wide the panel is, not how wide the
+  screen is, so the cards stack only when the panel itself is under 480 px.
+- The open combination panel now meets WCAG 2.2 AA: its grey labels, surface
+  badges, coloured oxide names and warnings are one shade darker, the close
+  button is a 24 px target named "Close", and the page has a main heading.
+  The service-worker cache is bumped to `openglaze-v6` so returning visitors
+  on the previous cache receive these fixes.
 
 ## [1.2.0] - 2026-11-29
 
