@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to release, for example v1.2.0. Use it when the push of that tag failed; a re-run would use the workflow file as it was at that commit.'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -15,10 +21,59 @@ jobs:
     timeout-minutes: 20
 
     steps:
+      - name: Extract version from tag
+        id: meta
+        env:
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          INPUT_TAG: ${{ inputs.tag }}
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          TAG=$INPUT_TAG
+          [ -n "$TAG" ] || TAG=${GITHUB_REF#refs/tags/}
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "::error::'$TAG' is not a release tag (v followed by a number)"; exit 1 ;;
+          esac
+          VERSION=${TAG#v}
+          OWNER=$(printf '%s' "$REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "image=ghcr.io/${OWNER}/openglaze"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Checkout code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
+          ref: ${{ steps.meta.outputs.tag }}
           persist-credentials: false
+
+      - name: Check the tag and choose the image tags
+        id: check
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          IMAGE: ${{ steps.meta.outputs.image }}
+        run: |
+          # The release step would create a missing tag on the default branch, so refuse first.
+          TAG_COMMIT=$(git ls-remote --exit-code origin "refs/tags/$TAG" | cut -f1) || {
+            echo "::error::tag $TAG does not exist on origin"
+            exit 1
+          }
+          [ "$TAG_COMMIT" = "$(git rev-parse HEAD)" ] || {
+            echo "::error::tag $TAG points at $TAG_COMMIT, not at the checked-out commit"
+            exit 1
+          }
+          # A manual run moves :latest (image and release) only while its tag is the newest.
+          NEWEST_TAG=$(git ls-remote --tags --refs origin 'refs/tags/v*' | cut -f2 | sed 's#^refs/tags/##' | sort -V | tail -n 1)
+          if [ -z "$INPUT_TAG" ] || [ "$TAG" = "$NEWEST_TAG" ]; then
+            echo "image_tags=${IMAGE}:${VERSION},${IMAGE}:latest" >> "$GITHUB_OUTPUT"
+            echo "make_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "image_tags=${IMAGE}:${VERSION}" >> "$GITHUB_OUTPUT"
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4
@@ -30,31 +85,21 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract version from tag
-        id: meta
-        env:
-          REPOSITORY_OWNER: ${{ github.repository_owner }}
-        run: |
-          VERSION=${GITHUB_REF#refs/tags/v}
-          OWNER=$(printf '%s' "$REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${OWNER}/openglaze" >> "$GITHUB_OUTPUT"
-
       - name: Build and push Docker image
         uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7
         with:
           context: .
           push: true
-          tags: |
-            ${{ steps.meta.outputs.image }}:latest
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+          tags: ${{ steps.check.outputs.image_tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda # v3
         with:
+          tag_name: ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
+          make_latest: ${{ steps.check.outputs.make_latest }}
           body: |
             ## Docker
 
