@@ -86,7 +86,7 @@ class ComboDetailPanel {
                     </div>
                 </div>
             </div>
-            <button class="combo-detail-close">&times;</button>
+            <button class="combo-detail-close" aria-label="Close">&times;</button>
         </div>`;
 
         // Scrollable body
@@ -342,37 +342,39 @@ class ComboDetailPanel {
         const section = this.element.querySelector('#combo-umf-section');
         if (!section) return;
 
-        const glazes = [this.baseGlaze, this.topGlaze].filter(Boolean);
+        // One card per glaze, in the combination's own order: the base glaze first, then the top glaze.
+        // A glaze that is in both roles gets one card.
+        const glazes = [];
+        for (const glaze of [this.baseGlaze, this.topGlaze]) {
+            if (glaze && !glazes.some(g => g.name === glaze.name)) glazes.push(glaze);
+        }
 
         if (glazes.length === 0) {
             section.querySelector('.combo-umf-loading').textContent = 'No glaze data available for analysis.';
             return;
         }
 
-        const results = {};
-        const promises = glazes.map(async (glaze) => {
-            const name = glaze.name;
+        // Each reply is filed under its glaze's place in the list, not under its name in the order the replies
+        // arrive. Filed by arrival, the first reply back took the left column, so the two cards changed places
+        // from one load to the next.
+        const results = new Array(glazes.length);
+        await Promise.all(glazes.map(async (glaze, i) => {
             try {
                 // The surface verdict follows the firing cone; a glaze without one
                 // is judged by the flat thresholds, so it sends no cone.
                 const cone = glaze && glaze.cone ? String(glaze.cone).trim() : '';
                 const query = cone ? `?cone=${encodeURIComponent(cone)}` : '';
-                const resp = await fetch(`/api/glazes/${encodeURIComponent(name)}/umf${query}`);
-                if (resp.ok) {
-                    results[name] = await resp.json();
-                } else {
-                    results[name] = { success: false, error: 'Not available' };
-                }
+                const resp = await fetch(`/api/glazes/${encodeURIComponent(glaze.name)}/umf${query}`);
+                results[i] = resp.ok ? await resp.json() : { success: false, error: 'Not available' };
             } catch (e) {
-                results[name] = { success: false, error: 'Failed to load' };
+                results[i] = { success: false, error: 'Failed to load' };
             }
-        });
+        }));
 
-        await Promise.all(promises);
-        this._renderUMF(results);
+        this._renderUMF(glazes, results);
     }
 
-    _renderUMF(results) {
+    _renderUMF(glazes, results) {
         const section = this.element.querySelector('#combo-umf-section');
         if (!section) return;
 
@@ -380,7 +382,7 @@ class ComboDetailPanel {
         const grid = section.querySelector('.combo-umf-grid');
 
         // Check if any glaze has UMF data
-        const hasAny = Object.values(results).some(r => r.success && r.umf_formula);
+        const hasAny = results.some(r => r.success && r.umf_formula);
         if (!hasAny) {
             loading.textContent = 'No recipe data available for UMF calculation.';
             return;
@@ -389,15 +391,21 @@ class ComboDetailPanel {
         loading.style.display = 'none';
         grid.style.display = 'grid';
 
+        // The role label tells the cards apart; it is read off the glaze, not off its place in the list, so a
+        // card is still "Top" when the base glaze is missing and it comes first.
+        const sameGlaze = !!this.baseGlaze && !!this.topGlaze && this.baseGlaze.name === this.topGlaze.name;
         let html = '';
 
-        for (const [name, data] of Object.entries(results)) {
+        glazes.forEach((glaze, i) => {
+            const name = glaze.name;
+            const data = results[i];
+            const role = glaze === this.baseGlaze ? (sameGlaze ? 'Base + Top' : 'Base') : 'Top';
             if (!data.success || !data.umf_formula) {
                 html += `<div class="combo-umf-card">
-                    <h4>${escapeHTML(name)}</h4>
+                    <div class="combo-umf-card-head"><h4>${escapeHTML(name)}</h4><span class="combo-detail-role">${escapeHTML(role)}</span></div>
                     <p class="text-tertiary">${escapeHTML(data.error || 'No recipe data')}</p>
                 </div>`;
-                continue;
+                return;
             }
 
             const f = data.umf_formula;
@@ -406,7 +414,7 @@ class ComboDetailPanel {
             const warnings = (data.limit_warnings || []).filter(w => w);
 
             html += `<div class="combo-umf-card">`;
-            html += `<h4>${escapeHTML(name)}</h4>`;
+            html += `<div class="combo-umf-card-head"><h4>${escapeHTML(name)}</h4><span class="combo-detail-role">${escapeHTML(role)}</span></div>`;
 
             // Surface prediction badge
             if (data.surface_prediction) {
@@ -464,7 +472,7 @@ class ComboDetailPanel {
             }
 
             html += `</div>`;
-        }
+        });
 
         grid.innerHTML = html;
     }
