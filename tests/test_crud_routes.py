@@ -108,6 +108,29 @@ class TestGlazeRoutes:
         assert resp.status_code == 400
         assert "hex must be empty" in json.loads(resp.data)["error"]
 
+    def test_create_glaze_accepts_recipe_object(self, client):
+        recipe = {"Silica": 50, "Feldspar": 50}
+        created = client.post(
+            "/api/glazes",
+            data=json.dumps({"name": "Structured Recipe", "recipe": recipe}),
+            content_type="application/json",
+        )
+        assert created.status_code == 201, created.data
+
+        fetched = client.get(f"/api/glazes/{json.loads(created.data)['id']}")
+        assert fetched.status_code == 200
+        assert json.loads(fetched.data)["recipe"] == json.dumps(recipe)
+
+        update_recipe = {"Silica": 61}
+        updated = client.put(
+            f"/api/glazes/{json.loads(created.data)['id']}",
+            data=json.dumps({"recipe": update_recipe}),
+            content_type="application/json",
+        )
+        assert updated.status_code == 200, updated.data
+        fetched = client.get(f"/api/glazes/{json.loads(created.data)['id']}")
+        assert json.loads(fetched.data)["recipe"] == json.dumps(update_recipe)
+
     def test_update_glaze(self, client):
         resp = client.put(
             "/api/glazes/glaze-1",

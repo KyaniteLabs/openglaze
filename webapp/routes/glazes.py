@@ -1,5 +1,6 @@
 """Glaze CRUD and UMF routes."""
 
+import json
 import logging
 import re
 import sqlite3
@@ -66,6 +67,8 @@ def create_glaze():
         return jsonify({"error": color_error}), 400
 
     glaze = Glaze.from_dict(data)
+    if glaze.recipe is not None and not isinstance(glaze.recipe, str):
+        glaze.recipe = json.dumps(glaze.recipe)
     if not isinstance(glaze.id, str) or not glaze.id.strip():
         glaze.id = g.glaze_manager.generate_id(glaze.name or "")
     glaze_id = g.glaze_manager.create(glaze)
@@ -86,6 +89,12 @@ def update_glaze(glaze_id: str):
     color_error = _hex_color_error(data)
     if color_error:
         return jsonify({"error": color_error}), 400
+    if (
+        "recipe" in data
+        and data["recipe"] is not None
+        and not isinstance(data["recipe"], str)
+    ):
+        data["recipe"] = json.dumps(data["recipe"])
 
     success = g.glaze_manager.update(glaze_id, data)
     if success:
