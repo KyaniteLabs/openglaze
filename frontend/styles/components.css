@@ -477,7 +477,8 @@
     padding: var(--space-2) var(--space-3);
     margin: var(--space-2) var(--space-4);
     font-size: 0.85em;
-    color: var(--text-tertiary, #666);
+    /* 4.54:1 on the #f5f3f0 tint below; the app-wide tertiary grey reaches only 4.28:1 there. */
+    color: #6F6F6F;
     border-left: 3px solid var(--accent, #a0785a);
     background: var(--bg-secondary, #f5f3f0);
     border-radius: 0 4px 4px 0;
@@ -548,7 +549,7 @@
     border: none;
     border-radius: 50%;
     background: var(--cream-dark);
-    color: var(--text-tertiary);
+    color: var(--text-tertiary-on-cream-dark);
     font-size: var(--text-sm);
     cursor: pointer;
     flex-shrink: 0;
@@ -629,7 +630,9 @@
 }
 
 .combo-detail-swatch-arrow {
-    color: var(--text-tertiary);
+    /* The arrow carries the layering order (base, then top), so it is text and needs 4.5:1: the panel's grey
+       reaches only 4.44:1 on the card background, the next grey reaches 4.98:1. */
+    color: var(--text-secondary);
     font-size: var(--text-sm);
 }
 
@@ -761,6 +764,9 @@
     background: var(--cream-dark);
     border-radius: var(--radius);
     padding: var(--space-3);
+    /* Labels here sit on the tinted background, where the panel's grey reaches only 4.07:1; the next grey
+       reaches 4.58:1 there. */
+    --text-tertiary: var(--text-secondary);
 }
 
 .combo-detail-glaze-col-header {
@@ -864,6 +870,12 @@
 .badge-food-unknown {
     background: var(--cream-dark);
     color: var(--text-tertiary);
+}
+
+/* In the panel the badge sits on the header and is drawn in the panel's grey, 4.07:1 on its own tint;
+   the next grey reaches 4.58:1. Badges elsewhere on the page keep the app-wide token. */
+.combo-detail-panel .badge-food-unknown {
+    --text-tertiary: var(--text-secondary);
 }
 
 /* Footer */
@@ -1258,7 +1270,7 @@
 
 .photo-upload-hint {
     font-size: var(--text-xs);
-    color: var(--text-tertiary);
+    color: var(--text-tertiary-on-cream);
     margin-top: var(--space-2);
 }
 
