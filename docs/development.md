@@ -374,17 +374,31 @@ def build_context(glaze_ids: list[int] = None, query: str = "") -> str:
 
 ## Release Process
 
-1. **Update version** — Update `__version__` in `server.py`
-2. **Update CHANGELOG.md** — Document all changes
-3. **Run tests** — `pytest tests/` must pass
-4. **Update docs** — Ensure docs reflect new features
-5. **Create git tag**:
+OpenGlaze runs from source; the version is declared in `pyproject.toml` (not
+`server.py`). A version tag starts the repository's release workflow, which builds
+and publishes the Docker image to GHCR and creates the GitHub Release.
+
+1. **Prepare the release** — Update the version in `pyproject.toml` and document
+   changes in `CHANGELOG.md`.
+2. **Verify the change** — Run `pytest tests/` and update docs for new features.
+3. **Merge the release change** — Open a pull request to `master` and complete
+   the required review and CI checks.
+4. **Tag the merged commit** — An authorized release maintainer creates and pushes
+   an annotated tag matching the version, for example:
    ```bash
-   git tag -a v1.1.0 -m "Release v1.1.0"
-   git push origin v1.1.0
+   git checkout master
+   git pull --ff-only
+   git tag -a v1.2.1 -m "Release v1.2.1"
+   git push origin v1.2.1
    ```
-6. **Create GitHub Release** — With release notes and binaries if applicable
-7. **Update Docker image** — Build and push to registry
+5. **Confirm publication** — The `v*` tag triggers `.github/workflows/release.yml`.
+   Verify that it completes, publishes `ghcr.io/kyanitelabs/openglaze:<version>`,
+   and creates the GitHub Release. Do not build or push the release image by hand.
+
+If the tag push fails after the tag already exists on `origin`, the release
+workflow can be started manually with that existing tag. It refuses missing or
+mismatched tags. Publishing a package, image, tag, or release requires release
+owner authorization.
 
 ### Version Numbering
 
