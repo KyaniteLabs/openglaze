@@ -44,6 +44,7 @@ pytest tests/ -v
 - [ ] I have added tests that prove my fix is effective or my feature works
 - [ ] New and existing unit tests pass locally
 - [ ] I have stated how to roll this change back (revert the squash commit, plus any state that needs manual cleanup, or "none")
+- [ ] **Contribution terms (required).** This contribution — including any AI-tool-assisted parts, which I have reviewed — is licensed to Kyanite Labs and users of this software under this repository's licence, and I certify compliance with the Developer Certificate of Origin 1.1 (https://developercertificate.org).
 
 ## Screenshots (if applicable)
 
