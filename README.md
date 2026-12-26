@@ -1,16 +1,13 @@
 # OpenGlaze
 
 <p align="center">
-  <img src="branding/openglaze-512.png" alt="openglaze icon" width="128">
+  <img src="branding/openglaze-hero.webp" alt="OpenGlaze — open-source ceramic glaze chemistry calculator by KyaniteLabs" width="100%">
 </p>
 
 > OpenGlaze is a free, open-source, self-hosted ceramic glaze calculator, recipe manager, and UMF analyzer for potters, ceramic artists, and studios.
 
 **TL;DR:** OpenGlaze — open-source ceramic glaze calculator (UMF, CTE, recipe optimizer) you can self-host. Best for potters, ceramic artists, studios, and educators.
 
-<p align="center">
-  <img src="branding/openglaze-512.png" alt="OpenGlaze icon: a split-dipped shino and tenmoku test tile" width="160">
-</p>
 
 <p align="center">
   <strong>Free ceramic glaze calculator, recipe manager, and UMF analyzer.<br>100% open source. Self-hosted. No paywalls.</strong>
